@@ -1,0 +1,15 @@
+# ไฟล์ที่ผู้ใช้อัปโหลดเข้าระบบ (ข้อมูลทดสอบ ไม่ใช่ซอร์สโค้ด)
+uploads/
+
+# เอกสาร Word ของโปรเจกต์ (เก็บแยกจาก repo)
+*.docx
+~$*
+
+# ค่าลับของ backend (ดู secrets.properties.example)
+demo/src/main/resources/secrets.properties
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
