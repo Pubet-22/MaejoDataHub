@@ -6,7 +6,7 @@ uploads/
 ~$*
 
 # ค่าลับของ backend (ดู secrets.properties.example)
-demo/src/main/resources/secrets.properties
+backend/src/main/resources/secrets.properties
 
 # Editor / OS
 .vscode/
