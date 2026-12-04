@@ -1752,3 +1752,453 @@ a.kg-btn {
 .dashboard-shell input[type="date"]::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
 }
+
+/* ============================================================
+   Redesign (ธ.ค. 2569) — ตำแหน่งทุกอย่างเหมือนเดิม เปลี่ยนเฉพาะหน้าตา
+   - เขียวแม่โจ้เข้มขึ้น อ่านง่ายขึ้น / ปุ่มทรงแคปซูล / พื้นผิวเรียบ ใช้เส้นขอบแทนเงา
+   - Inter สำหรับตัวอักษรละตินและตัวเลข + Noto Sans Thai สำหรับภาษาไทย
+   ============================================================ */
+
+.dashboard-shell {
+  --kg-blue: #1d6b43;
+  --kg-blue-dark: #14502f;
+  --kg-navy: #14342a;
+  --kg-text: #17231c;
+  --kg-text-soft: #4a5650;
+  --kg-bg: #ffffff;
+  --kg-bg-soft: #f6f8f6;
+  --kg-border: #e3e8e4;
+  --kg-border-strong: #cfd8d2;
+  --kg-tag-bg: #eef2ef;
+  --kg-green: #14502f;
+  --kg-green-bg: #e7f2eb;
+  --kg-orange: #7a4f00;
+  --kg-orange-bg: #fbf1dc;
+  --kg-red: #a1261b;
+  --kg-red-bg: #fce8e6;
+  --kg-gold: #6b4500;
+  --kg-gold-bg: #fdf7ea;
+  --kg-gold-line: #d9b45a;
+  --kg-hero-bg: #e7f2eb;
+  --kg-hero-line: #d3e6da;
+  --kg-radius: 14px;
+  --kg-shadow: none;
+  --kg-shadow-hover: none;
+
+  font-family: "Inter", "Noto Sans Thai", -apple-system, sans-serif;
+  font-size: 15px;
+}
+
+/* ---- แถบบน ---- */
+
+.kg-navbar {
+  box-shadow: none;
+  padding: 0 24px;
+}
+
+.kg-navbar__logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--kg-blue);
+  box-shadow: none;
+  font-weight: 700;
+}
+
+.kg-navbar__title {
+  font-size: 17px;
+  color: var(--kg-text);
+}
+
+.kg-navbar__search {
+  background: var(--kg-bg);
+  border-color: var(--kg-border-strong);
+  border-radius: 999px;
+  height: 42px;
+  box-sizing: border-box;
+}
+
+.kg-navbar__search input {
+  font-size: 14.5px;
+}
+
+.kg-avatar {
+  width: 36px;
+  height: 36px;
+  background: var(--kg-blue-dark);
+}
+
+.kg-navbar__username {
+  font-size: 14px;
+}
+
+.kg-navbar__role {
+  font-size: 12px;
+}
+
+.kg-logout {
+  border-radius: 999px;
+  border-color: var(--kg-border-strong);
+  color: var(--kg-text);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 14px;
+}
+
+.kg-logout:hover {
+  background: var(--kg-red-bg);
+}
+
+/* ---- เมนูซ้าย ---- */
+
+.kg-sidebar__label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.kg-sidebar .kg-nav-item {
+  font-size: 15px;
+  font-weight: 400;
+  color: #3d4943;
+  padding: 10px 14px;
+}
+
+.kg-sidebar .kg-nav-item:hover {
+  background: var(--kg-bg-soft);
+}
+
+.kg-sidebar .kg-nav-item--active {
+  background: var(--kg-green-bg);
+  color: var(--kg-blue-dark);
+  font-weight: 600;
+}
+
+/* ---- แบนเนอร์หัวข้อ (ทุกหน้า) ---- */
+
+.kg-hero,
+.kg-content__header,
+.kg-detail-header {
+  background: var(--kg-hero-bg);
+  border: 1px solid var(--kg-hero-line);
+  border-radius: 16px;
+}
+
+.kg-hero::after,
+.kg-content__header::after {
+  display: none;
+}
+
+.kg-hero {
+  padding: 24px 28px;
+}
+
+.kg-content__header {
+  padding: 24px 28px;
+}
+
+.kg-hero__title,
+.kg-content__title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--kg-navy);
+}
+
+.kg-hero__subtitle,
+.kg-content__subtitle {
+  font-size: 14px;
+  color: #3d4943;
+}
+
+/* ---- ปุ่ม ---- */
+
+.kg-btn {
+  border-radius: 999px;
+  font-size: 14px;
+  padding: 9px 18px;
+}
+
+.kg-btn-sm {
+  font-size: 13px;
+  padding: 7px 14px;
+}
+
+.kg-btn-primary:hover:not(:disabled) {
+  box-shadow: none;
+}
+
+.kg-btn-outline {
+  background: var(--kg-bg);
+  border-color: var(--kg-border-strong);
+  color: var(--kg-text);
+  font-weight: 500;
+}
+
+.kg-btn-outline:hover:not(:disabled) {
+  border-color: #8f9c95;
+  background: var(--kg-bg-soft);
+}
+
+.kg-btn-danger {
+  background: var(--kg-bg);
+  border-color: #e9c4bf;
+}
+
+.kg-btn-danger:hover:not(:disabled) {
+  background: var(--kg-red-bg);
+  color: var(--kg-red);
+}
+
+.kg-btn-gold {
+  border-color: var(--kg-gold-line);
+}
+
+.kg-btn-gold:hover:not(:disabled) {
+  background: #f8ecd0;
+  color: var(--kg-gold);
+}
+
+/* ---- ป้าย ---- */
+
+.kg-tag {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.kg-tag--neutral {
+  color: #3d4943;
+}
+
+/* ---- ตัวกรอง ---- */
+
+.kg-chip {
+  font-size: 14px;
+  font-weight: 500;
+  border-color: var(--kg-border-strong);
+  padding: 7px 16px;
+}
+
+.kg-chip--active {
+  background: var(--kg-blue);
+  border-color: var(--kg-blue);
+  font-weight: 600;
+}
+
+.kg-select {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border-color: var(--kg-border-strong);
+  font-size: 14px;
+}
+
+.search-input-group input {
+  height: 42px;
+  box-sizing: border-box;
+  border-color: var(--kg-border-strong);
+  font-size: 14.5px;
+}
+
+/* ---- แถวชุดข้อมูล ---- */
+
+.kg-row,
+.kg-row:hover {
+  border-left: 1px solid var(--kg-border);
+  transform: none;
+}
+
+.kg-row {
+  padding: 18px 20px;
+  gap: 18px;
+  align-items: center;
+}
+
+.kg-row:hover {
+  border-color: var(--kg-border-strong);
+}
+
+.kg-row__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--kg-text);
+}
+
+.kg-row__desc {
+  font-size: 14px;
+  color: #3d4943;
+}
+
+.kg-row__meta {
+  font-size: 13px;
+}
+
+/* ไอคอนหมวดหมู่ แทนตัวอักษรบนพื้นไล่สี */
+.kg-row__thumb,
+.kg-detail-header__thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none;
+}
+
+.kg-thumb--agri {
+  background: #e7f2eb;
+  color: #1d6b43;
+}
+
+.kg-thumb--sci {
+  background: #e6eef7;
+  color: #2b5c8a;
+}
+
+.kg-thumb--other {
+  background: #eef2ef;
+  color: #3d4943;
+}
+
+.kg-detail-header .kg-detail-header__thumb {
+  background: #ffffff;
+}
+
+/* ---- การ์ดคำขอ / รายงาน ---- */
+
+.kg-request,
+.kg-request:hover {
+  border-left: 1px solid var(--kg-border);
+  box-shadow: none;
+}
+
+.kg-request:hover {
+  border-color: var(--kg-border-strong);
+}
+
+.kg-request__reason {
+  border-radius: 10px;
+}
+
+/* ---- หน้ารายละเอียดชุดข้อมูล ---- */
+
+.kg-detail-header {
+  padding: 24px;
+}
+
+.kg-detail-header__title {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--kg-navy);
+}
+
+.kg-detail-stat {
+  background: #ffffff;
+  border-radius: 999px;
+}
+
+.kg-detail-section {
+  padding: 20px 24px;
+}
+
+.kg-detail-section__title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--kg-text);
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.kg-file-row:hover {
+  border-color: var(--kg-border-strong);
+  box-shadow: none;
+}
+
+.kg-file-row__icon {
+  background: var(--kg-tag-bg);
+  color: #3d4943;
+}
+
+/* ---- แถบข้อความ ---- */
+
+.kg-banner {
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+
+.kg-banner--notice {
+  background: var(--kg-gold-bg);
+  border-color: #f1dfb5;
+  color: var(--kg-gold);
+}
+
+.kg-banner--info {
+  background: var(--kg-bg-soft);
+  border-color: var(--kg-border);
+  color: var(--kg-navy);
+}
+
+/* ---- สถิติ (แอดมิน) ---- */
+
+.kg-stat-card {
+  border-top: 1px solid var(--kg-border);
+  padding: 18px 20px;
+}
+
+.kg-stat-card__value {
+  font-size: 30px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--kg-text);
+}
+
+.kg-stat-card__label {
+  font-size: 13px;
+  color: #3d4943;
+}
+
+.kg-stat-card--warning {
+  background: var(--kg-gold-bg);
+  border-color: #f1dfb5;
+}
+
+.kg-stat-card--warning .kg-stat-card__value {
+  color: var(--kg-orange);
+}
+
+/* ---- ตาราง ---- */
+
+.kg-table-wrap {
+  border: 1px solid var(--kg-border);
+  border-radius: 14px;
+}
+
+.kg-table thead th {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--kg-text-soft);
+}
+
+.kg-table th,
+.kg-table td {
+  padding: 12px 18px;
+}
+
+.kg-table tbody tr:hover {
+  background: var(--kg-bg-soft);
+}
+
+/* ---- ฟอร์มและหน้าต่างย่อย ---- */
+
+.kg-field input,
+.kg-field select,
+.kg-field textarea {
+  border-color: var(--kg-border-strong);
+}
+
+.kg-modal {
+  border-radius: 18px;
+}

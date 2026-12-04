@@ -12,7 +12,7 @@ import DatasetMetaForm from "../components/DatasetMetaForm";
 import { getSession } from "../utils/session";
 import { viewDataset, editDataset, fetchFileBlob, addFiles, deleteDatasetFile, replaceDatasetFile, fetchDownloadAllBlob } from "../api/dataset";
 import { myAccessRequests } from "../api/accessRequest";
-import { thumbnailGradient, initialsOf } from "../utils/colorHash";
+import CategoryThumb from "../components/CategoryThumb";
 
 const VISIBILITY_LABEL = { PUBLIC: "Public", PRIVATE: "Private" };
 const VISIBILITY_TAG = { PUBLIC: "kg-tag--public", PRIVATE: "kg-tag--private" };
@@ -406,12 +406,7 @@ export default function DatasetDetailPage() {
         {dataset && (
           <>
             <div className="kg-detail-header">
-              <div
-                className="kg-detail-header__thumb"
-                style={{ background: thumbnailGradient(dataset.category || dataset.title) }}
-              >
-                {initialsOf(dataset.category || dataset.title)}
-              </div>
+              <CategoryThumb className="kg-detail-header__thumb" category={dataset.category} size={36} />
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
                   <h1 className="kg-detail-header__title">{dataset.title}</h1>
@@ -468,13 +463,13 @@ export default function DatasetDetailPage() {
             )}
 
             {isOwner && dataset.adminNote && (
-              <div className="kg-banner" style={{ background: "#eef1f3", color: "var(--kg-navy)", borderColor: "var(--kg-border)" }}>
+              <div className="kg-banner kg-banner--info">
                 <strong>ข้อความล่าสุดจากผู้ดูแลระบบ:</strong> {dataset.adminNote}
               </div>
             )}
 
             {canRequestAccess && (
-              <div className="kg-banner" style={{ background: "#fdf3dc", color: "#8a6d1f", borderColor: "#f0dca0" }}>
+              <div className="kg-banner kg-banner--notice">
                 ชุดข้อมูลนี้เป็นข้อมูลส่วนตัว หากต้องการดูตัวอย่างหรือดาวน์โหลดไฟล์ กรุณาส่งคำขอสิทธิ์ก่อน
                 <div style={{ marginTop: 10 }}>
                   <button className="kg-btn kg-btn-primary kg-btn-sm" onClick={() => setShowRequestModal(true)}>

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { thumbnailGradient, initialsOf } from "../utils/colorHash";
+import CategoryThumb from "./CategoryThumb";
 
 const VISIBILITY_LABEL = { PUBLIC: "Public", PRIVATE: "Private" };
 const VISIBILITY_TAG = { PUBLIC: "kg-tag--public", PRIVATE: "kg-tag--private" };
@@ -28,9 +28,7 @@ export default function DatasetRow({
 
   return (
     <div className="kg-row">
-      <div className="kg-row__thumb" style={{ background: thumbnailGradient(dataset.category || dataset.title) }}>
-        {initialsOf(dataset.category || dataset.title)}
-      </div>
+      <CategoryThumb className="kg-row__thumb" category={dataset.category} />
 
       <div className="kg-row__body">
         <div className="kg-row__top">

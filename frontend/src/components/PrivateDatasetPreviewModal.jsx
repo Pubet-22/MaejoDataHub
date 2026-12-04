@@ -10,7 +10,7 @@ export default function PrivateDatasetPreviewModal({ dataset, onClose, onRequest
           อัปโหลดโดย {dataset.ownerName} · {dataset.category || "ไม่ระบุหมวดหมู่"}
         </p>
 
-        <div className="kg-banner" style={{ background: "#fdf3dc", color: "#8a6d1f", borderColor: "#f0dca0" }}>
+        <div className="kg-banner kg-banner--notice">
           ชุดข้อมูลนี้เป็นข้อมูลส่วนตัว แสดงได้เฉพาะรายชื่อไฟล์ตัวอย่างเท่านั้น
           ต้องขอสิทธิ์ก่อนจึงจะดูรายละเอียด ดูตัวอย่างเนื้อหา หรือดาวน์โหลดไฟล์ได้
         </div>
