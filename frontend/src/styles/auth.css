@@ -605,6 +605,7 @@
   font-family: var(--font-body);
   font-weight: 800;
   letter-spacing: -0.01em;
+  color: #fff;
 }
 
 .auth-brand__subtitle {
