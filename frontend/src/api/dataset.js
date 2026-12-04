@@ -1,23 +1,19 @@
-import { apiRequest, API_BASE_URL } from "./client";
+import { apiRequest, API_BASE_URL, PAGE_SIZE, toQuery } from "./client";
 import { getSession } from "../utils/session";
-
-function buildQuery(params) {
-  const entries = Object.entries(params).filter(([, v]) => v);
-  if (entries.length === 0) return "";
-  return "?" + entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
-}
 
 /** @param {FormData} formData — fields: title, description, collectionMethod, category, visibility, files (หลายไฟล์) */
 export function uploadDataset(formData) {
   return apiRequest("/datasets", { method: "POST", body: formData });
 }
 
-export function myDatasets(keyword, category, visibility) {
-  return apiRequest(`/datasets/my${buildQuery({ keyword, category, visibility })}`);
+/** ผลลัพธ์แบ่งหน้า: res.data = { items, page, size, totalItems, totalPages } */
+export function myDatasets(keyword, category, visibility, page = 0) {
+  return apiRequest(`/datasets/my${toQuery({ keyword, category, visibility, page, size: PAGE_SIZE })}`);
 }
 
-export function searchDatasets(keyword, category, visibility) {
-  return apiRequest(`/datasets/search${buildQuery({ keyword, category, visibility })}`);
+/** ผลลัพธ์แบ่งหน้า: res.data = { items, page, size, totalItems, totalPages } */
+export function searchDatasets(keyword, category, visibility, page = 0) {
+  return apiRequest(`/datasets/search${toQuery({ keyword, category, visibility, page, size: PAGE_SIZE })}`);
 }
 
 export function getCategories() {

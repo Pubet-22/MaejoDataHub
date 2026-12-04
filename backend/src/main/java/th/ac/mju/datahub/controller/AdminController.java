@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -23,16 +23,27 @@ public class AdminController {
     }
 
     @GetMapping("/logs")
-    public ApiResponse<List<SystemLogResponse>> logs(
+    public ApiResponse<PageResponse<SystemLogResponse>> logs(
             @RequestParam(required = false, defaultValue = "day") String range,
             @RequestParam(required = false) String date,
-            @RequestParam(required = false) String keyword) {
-        return ApiResponse.success("ดึงข้อมูล System Log สำเร็จ", adminService.listLogs(range, date, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ApiResponse.success("ดึงข้อมูล System Log สำเร็จ",
+                adminService.listLogs(range, date, keyword, page, size));
     }
 
     @GetMapping("/reports")
-    public ApiResponse<List<ReportResponse>> reports(@RequestParam(required = false, defaultValue = "open") String view) {
-        return ApiResponse.success("ดึงรายงานทั้งหมดสำเร็จ", adminService.listAllReports(view));
+    public ApiResponse<PageResponse<ReportResponse>> reports(
+            @RequestParam(required = false, defaultValue = "open") String view,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ApiResponse.success("ดึงรายงานทั้งหมดสำเร็จ", adminService.listAllReports(view, page, size));
+    }
+
+    @GetMapping("/reports/counts")
+    public ApiResponse<Map<String, Long>> reportCounts() {
+        return ApiResponse.success("ดึงจำนวนรายงานสำเร็จ", adminService.countReports());
     }
 
     @PutMapping("/reports/{id}/confirm")
@@ -60,12 +71,14 @@ public class AdminController {
     }
 
     @GetMapping("/datasets")
-    public ApiResponse<List<DatasetResponse>> allDatasets(
-        @RequestParam(required = false) String keyword,
-        @RequestParam(required = false) String category,
-        @RequestParam(required = false) String visibility) {
+    public ApiResponse<PageResponse<DatasetResponse>> allDatasets(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String visibility,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
         return ApiResponse.success("ดึงรายการชุดข้อมูลทั้งหมดสำเร็จ",
-            adminService.listAllDatasets(keyword, category, visibility));
+            adminService.listAllDatasets(keyword, category, visibility, page, size));
     }
 
     @PutMapping("/datasets/{id}/moderate")

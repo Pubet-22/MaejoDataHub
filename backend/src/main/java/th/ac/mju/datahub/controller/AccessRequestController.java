@@ -3,6 +3,7 @@ package th.ac.mju.datahub.controller;
 import th.ac.mju.datahub.dto.request.RejectAccessRequest;
 import th.ac.mju.datahub.dto.response.AccessRequestResponse;
 import th.ac.mju.datahub.dto.response.ApiResponse;
+import th.ac.mju.datahub.dto.response.PageResponse;
 import th.ac.mju.datahub.entity.AccessRequest;
 import th.ac.mju.datahub.exception.ValidationException;
 import th.ac.mju.datahub.security.CurrentUserProvider;
@@ -24,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/access-requests")
@@ -49,14 +49,20 @@ public class AccessRequestController {
     }
 
     @GetMapping("/my")
-    public ApiResponse<List<AccessRequestResponse>> myRequests(@RequestParam(required = false) String status) {
-        var result = accessRequestService.listMyRequests(currentUserProvider.getCurrentUser(), status);
+    public ApiResponse<PageResponse<AccessRequestResponse>> myRequests(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        var result = accessRequestService.listMyRequests(currentUserProvider.getCurrentUser(), status, page, size);
         return ApiResponse.success("ดึงรายการคำขอสำเร็จ", result);
     }
 
     @GetMapping("/owner")
-    public ApiResponse<List<AccessRequestResponse>> ownerRequests(@RequestParam(required = false) String status) {
-        var result = accessRequestService.listRequestsForOwner(currentUserProvider.getCurrentUser(), status);
+    public ApiResponse<PageResponse<AccessRequestResponse>> ownerRequests(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        var result = accessRequestService.listRequestsForOwner(currentUserProvider.getCurrentUser(), status, page, size);
         return ApiResponse.success("ดึงรายการคำขอสำเร็จ", result);
     }
 

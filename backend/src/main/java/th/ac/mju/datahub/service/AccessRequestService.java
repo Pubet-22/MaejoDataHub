@@ -2,19 +2,20 @@ package th.ac.mju.datahub.service;
 
 import th.ac.mju.datahub.dto.request.RejectAccessRequest;
 import th.ac.mju.datahub.dto.response.AccessRequestResponse;
+import th.ac.mju.datahub.dto.response.PageResponse;
 import th.ac.mju.datahub.entity.*;
 import th.ac.mju.datahub.exception.ResourceNotFoundException;
 import th.ac.mju.datahub.exception.ValidationException;
 import th.ac.mju.datahub.repository.*;
 import th.ac.mju.datahub.util.FileStorageUtil;
+import th.ac.mju.datahub.util.Paging;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
-import java.util.Comparator;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -72,9 +73,9 @@ public class AccessRequestService {
     }
 
     /** คำขอของฉัน — เก็บประวัติครบทุกสถานะ (อนุมัติ/ปฏิเสธ/รอพิจารณา) และไม่จำกัดจำนวน */
-    public List<AccessRequestResponse> listMyRequests(User currentUser, String statusFilter) {
-        List<AccessRequest> all = accessRequestRepository.findByRequesterId(currentUser.getUserId());
-        return filterSortLimit(all, statusFilter);
+    public PageResponse<AccessRequestResponse> listMyRequests(User currentUser, String statusFilter,
+                                                              Integer page, Integer size) {
+        return pageRequests(currentUser.getUserId(), null, statusFilter, page, size);
     }
 
     /**
@@ -138,18 +139,12 @@ public class AccessRequestService {
     }
 
     /** เจ้าของข้อมูล — แสดงคำขอทุกสถานะ รวมประวัติที่อนุมัติ/ปฏิเสธแล้ว */
-    public List<AccessRequestResponse> listRequestsForOwner(User currentUser, String statusFilter) {
+    public PageResponse<AccessRequestResponse> listRequestsForOwner(User currentUser, String statusFilter,
+                                                                    Integer page, Integer size) {
         if (currentUser.getRole() != Role.DATA_OWNER) {
             throw new ValidationException("เฉพาะเจ้าของข้อมูลเท่านั้นที่เข้าถึงส่วนนี้ได้");
         }
-        List<String> myDatasetIds = datasetRepository.findByOwnerId(currentUser.getUserId())
-                .stream().map(Dataset::getDatasetId).toList();
-
-        if (myDatasetIds.isEmpty()) {
-            return List.of();
-        }
-        List<AccessRequest> all = accessRequestRepository.findByDatasetIdIn(myDatasetIds);
-        return filterSortLimit(all, statusFilter);
+        return pageRequests(null, currentUser.getUserId(), statusFilter, page, size);
     }
 
     @Transactional
@@ -266,17 +261,20 @@ public class AccessRequestService {
         return request;
     }
 
-    private List<AccessRequestResponse> filterSortLimit(List<AccessRequest> all, String statusFilter) {
-        List<AccessRequest> filtered = (statusFilter == null || statusFilter.isBlank())
-                ? all
-                : all.stream().filter(r -> r.getStatus().name().equalsIgnoreCase(statusFilter)).toList();
-
-        List<AccessRequest> sorted = filtered.stream()
-                .sorted(Comparator.comparing(AccessRequest::getRequestDate).reversed())
-                .toList();
-
-        // แสดงทั้งหมด ไม่จำกัด 5 รายการ
-        return sorted.stream().map(this::toResponse).toList();
+    /** กรอง เรียง (ใหม่สุดก่อน) และแบ่งหน้าในฐานข้อมูล */
+    private PageResponse<AccessRequestResponse> pageRequests(String requesterId, String ownerId, String statusFilter,
+                                                             Integer page, Integer size) {
+        RequestStatus status;
+        try {
+            status = Paging.parseEnum(RequestStatus.class, statusFilter);
+        } catch (IllegalArgumentException e) {
+            return PageResponse.empty(Paging.DEFAULT_SIZE);
+        }
+        Sort newestFirst = Sort.by(Sort.Direction.DESC, "requestDate")
+                .and(Sort.by(Sort.Direction.DESC, "accessRequestId"));
+        var result = accessRequestRepository.searchPage(requesterId, ownerId, status,
+                Paging.of(page, size, newestFirst));
+        return PageResponse.from(result, this::toResponse);
     }
 
     private AccessRequestResponse toResponse(AccessRequest ar) {

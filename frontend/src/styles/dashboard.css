@@ -2202,3 +2202,60 @@ a.kg-btn {
 .kg-modal {
   border-radius: 18px;
 }
+
+/* ---------- Pagination ---------- */
+.dashboard-shell .kg-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.dashboard-shell .kg-pagination__info {
+  font-size: 13px;
+  color: var(--kg-text-soft);
+}
+
+.dashboard-shell .kg-pagination__pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dashboard-shell .kg-pagination__btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--kg-border-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--kg-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.dashboard-shell .kg-pagination__btn:hover:not(:disabled) {
+  background: var(--kg-bg-soft);
+}
+
+.dashboard-shell .kg-pagination__btn--active,
+.dashboard-shell .kg-pagination__btn--active:hover:not(:disabled) {
+  background: var(--kg-blue);
+  border-color: var(--kg-blue);
+  color: #fff;
+}
+
+.dashboard-shell .kg-pagination__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dashboard-shell .kg-pagination__gap {
+  padding: 0 4px;
+  color: var(--kg-text-soft);
+}

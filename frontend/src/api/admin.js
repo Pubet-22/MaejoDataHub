@@ -1,22 +1,23 @@
-import { apiRequest } from "./client";
+import { apiRequest, PAGE_SIZE, toQuery } from "./client";
 
 export function getStats() {
   return apiRequest("/admin/stats");
 }
 
-/** date = "yyyy-MM-dd" ดูเฉพาะวันนั้น; ถ้าไม่ส่ง date จะดูทั้งหมด */
-export function getLogs(date, keyword) {
-  const params = [];
-  if (date) params.push(`date=${encodeURIComponent(date)}`);
-  else params.push("range=all");
-  if (keyword) params.push(`keyword=${encodeURIComponent(keyword)}`);
-  const q = params.length ? `?${params.join("&")}` : "";
-  return apiRequest(`/admin/logs${q}`);
+/** date = "yyyy-MM-dd" ดูเฉพาะวันนั้น; ถ้าไม่ส่ง date จะดูทั้งหมด — ผลลัพธ์แบ่งหน้า */
+export function getLogs(date, keyword, page = 0) {
+  const range = date ? undefined : "all";
+  return apiRequest(`/admin/logs${toQuery({ date, range, keyword, page, size: PAGE_SIZE })}`);
 }
 
-/** view: "open" (ยังไม่ปิดเคส) | "fixed" (ปิดเคสแล้ว) | "all" */
-export function getAllReports(view = "all") {
-  return apiRequest(`/admin/reports?view=${encodeURIComponent(view)}`);
+/** view: "open" (ยังไม่ปิดเคส) | "fixed" (ปิดเคสแล้ว) | "all" — ผลลัพธ์แบ่งหน้า */
+export function getAllReports(view = "all", page = 0) {
+  return apiRequest(`/admin/reports${toQuery({ view, page, size: PAGE_SIZE })}`);
+}
+
+/** จำนวนรายงาน: { unfixed, fixed, all } */
+export function getReportCounts() {
+  return apiRequest("/admin/reports/counts");
 }
 
 /** แอดมินยืนยันว่าไฟล์ที่ถูกรายงานมีปัญหาจริง -> ซ่อนไฟล์ */
@@ -43,13 +44,9 @@ export function rejectReportAdmin(id, feedback) {
   });
 }
 
-export function getAllDatasetsAdmin(keyword, category, visibility) {
-  const params = [];
-  if (keyword) params.push(`keyword=${encodeURIComponent(keyword)}`);
-  if (category) params.push(`category=${encodeURIComponent(category)}`);
-  if (visibility) params.push(`visibility=${encodeURIComponent(visibility)}`);
-  const q = params.length ? `?${params.join("&")}` : "";
-  return apiRequest(`/admin/datasets${q}`);
+/** ผลลัพธ์แบ่งหน้า: res.data = { items, page, size, totalItems, totalPages } */
+export function getAllDatasetsAdmin(keyword, category, visibility, page = 0) {
+  return apiRequest(`/admin/datasets${toQuery({ keyword, category, visibility, page, size: PAGE_SIZE })}`);
 }
 
 /** @param {{visibility?: "PUBLIC"|"PRIVATE", status?: "ACTIVE"|"HIDDEN", reason: string}} payload */

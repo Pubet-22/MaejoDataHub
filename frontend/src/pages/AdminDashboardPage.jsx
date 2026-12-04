@@ -1,15 +1,17 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardShell from "../components/DashboardShell";
 import DatasetRow from "../components/DatasetRow";
 import FilterSelect from "../components/FilterSelect";
 import AdminReportTile from "../components/AdminReportTile";
 import ModerateModal from "../components/ModerateModal";
+import Pagination from "../components/Pagination";
 import { getSession } from "../utils/session";
 import {
   getStats,
   getLogs,
   getAllReports,
+  getReportCounts,
   approveReportAdmin,
   rejectReportAdmin,
   getAllDatasetsAdmin,
@@ -18,6 +20,7 @@ import {
 } from "../api/admin";
 import { viewDataset } from "../api/dataset";
 import { CATEGORY_OPTIONS } from "../constants/categories";
+import { EMPTY_PAGE, fetchPage, scrollToTop } from "../utils/paging";
 
 const TABS = [
   { key: "stats", label: "สถิติระบบ" },
@@ -63,12 +66,19 @@ export default function AdminDashboardPage() {
   }
 
   const [stats, setStats] = useState(null);
-  const [datasets, setDatasets] = useState([]);
+  const [datasetPage, setDatasetPage] = useState(EMPTY_PAGE);
   const [datasetKeyword, setDatasetKeyword] = useState("");
   const [datasetCategory, setDatasetCategory] = useState("");
   const [datasetVisibility, setDatasetVisibility] = useState("");
-  const [reports, setReports] = useState([]);
-  const [logs, setLogs] = useState([]);
+  const [reportPage, setReportPage] = useState(EMPTY_PAGE);
+  const [reportCounts, setReportCounts] = useState({ unfixed: 0, fixed: 0, all: 0 });
+  const [logPage, setLogPage] = useState(EMPTY_PAGE);
+  const datasets = datasetPage.items;
+  const reports = reportPage.items;
+  const logs = logPage.items;
+  // ตัวกรองที่ใช้ค้นหาล่าสุด — ใช้ตอนเปลี่ยนหน้า/โหลดซ้ำ (คำที่พิมพ์ค้างไว้แต่ยังไม่กดค้นหาจะไม่ถูกนำมาใช้)
+  const datasetQuery = useRef({ kw: "", cat: "", vis: "" });
+  const logQuery = useRef({ date: "", keyword: "" });
   const [logDate, setLogDate] = useState(todayString());
   const [reportView, setReportView] = useState("unfixed");
   const [logKeyword, setLogKeyword] = useState("");
@@ -82,22 +92,36 @@ export default function AdminDashboardPage() {
     getStats().then((res) => setStats(res.data)).catch((err) => setError(err.message)).finally(() => setLoading(false));
   }, []);
 
-  const loadDatasets = useCallback((kw, cat, vis) => {
+  const loadDatasets = useCallback((kw, cat, vis, page = 0) => {
+    datasetQuery.current = { kw, cat, vis };
     setLoading(true);
     setError("");
-    getAllDatasetsAdmin(kw, cat, vis).then((res) => setDatasets(res.data)).catch((err) => setError(err.message)).finally(() => setLoading(false));
+    fetchPage((p) => getAllDatasetsAdmin(kw, cat, vis, p), page)
+      .then(setDatasetPage)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
   }, []);
 
-  const loadReports = useCallback(() => {
+  const loadReports = useCallback((view, page = 0) => {
     setLoading(true);
     setError("");
-    getAllReports("all").then((res) => setReports(res.data)).catch((err) => setError(err.message)).finally(() => setLoading(false));
+    Promise.all([fetchPage((p) => getAllReports(view, p), page), getReportCounts()])
+      .then(([pageData, countsRes]) => {
+        setReportPage(pageData);
+        setReportCounts(countsRes.data);
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
   }, []);
 
-  const loadLogs = useCallback((date, keyword) => {
+  const loadLogs = useCallback((date, keyword, page = 0) => {
+    logQuery.current = { date, keyword };
     setLoading(true);
     setError("");
-    getLogs(date, keyword).then((res) => setLogs(res.data)).catch((err) => setError(err.message)).finally(() => setLoading(false));
+    fetchPage((p) => getLogs(date, keyword, p), page)
+      .then(setLogPage)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
@@ -107,7 +131,7 @@ export default function AdminDashboardPage() {
     }
     if (activeTab === "stats") loadStats();
     else if (activeTab === "datasets") loadDatasets(datasetKeyword, datasetCategory, datasetVisibility);
-    else if (activeTab === "reports") loadReports();
+    else if (activeTab === "reports") loadReports(reportView);
     else loadLogs(logDate, logKeyword);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
@@ -137,24 +161,54 @@ export default function AdminDashboardPage() {
     loadDatasets(datasetKeyword, datasetCategory, value);
   }
 
+  function reloadDatasets(page = datasetPage.page) {
+    const { kw, cat, vis } = datasetQuery.current;
+    loadDatasets(kw, cat, vis, page);
+  }
+
+  function reloadReports(page = reportPage.page) {
+    loadReports(reportView, page);
+  }
+
+  function handleReportViewChange(view) {
+    setReportView(view);
+    loadReports(view, 0);
+  }
+
+  function handleDatasetPageChange(page) {
+    reloadDatasets(page);
+    scrollToTop();
+  }
+
+  function handleReportPageChange(page) {
+    reloadReports(page);
+    scrollToTop();
+  }
+
+  function handleLogPageChange(page) {
+    const { date, keyword } = logQuery.current;
+    loadLogs(date, keyword, page);
+    scrollToTop();
+  }
+
   async function handleConfirmReport(id) {
     await confirmReportAdmin(id);
-    loadReports();
+    reloadReports();
   }
 
   async function handleDismissReport(id, feedback) {
     await dismissReportAdmin(id, feedback);
-    loadReports();
+    reloadReports();
   }
 
   async function handleApproveReport(id) {
     await approveReportAdmin(id);
-    loadReports();
+    reloadReports();
   }
 
   async function handleRejectReport(id, feedback) {
     await rejectReportAdmin(id, feedback);
-    loadReports();
+    reloadReports();
   }
 
   async function handleManageDatasetFromReport(datasetId) {
@@ -167,15 +221,6 @@ export default function AdminDashboardPage() {
   }
 
   if (!session) return null;
-
-  // "แก้ไขแล้ว" = ปิดเคส (RESOLVED); ที่เหลือถือว่ายังไม่แก้ไข
-  const reportCounts = {
-    fixed: reports.filter((r) => r.status === "RESOLVED").length,
-    unfixed: reports.filter((r) => r.status !== "RESOLVED").length,
-  };
-  const visibleReports = reports.filter((r) =>
-    reportView === "all" ? true : reportView === "fixed" ? r.status === "RESOLVED" : r.status !== "RESOLVED"
-  );
 
   return (
     <DashboardShell session={session} tabs={TABS} activeTab={activeTab} onTabChange={setActiveTab}>
@@ -230,7 +275,7 @@ export default function AdminDashboardPage() {
               <h1 className="kg-content__title">ชุดข้อมูลทั้งหมด</h1>
               <p className="kg-content__subtitle">
                 {datasetKeyword || datasetCategory || datasetVisibility
-                  ? `ผลลัพธ์ที่ตรงเงื่อนไข (${datasets.length})`
+                  ? `ผลลัพธ์ที่ตรงเงื่อนไข (${datasetPage.totalItems})`
                   : `ล่าสุด ${datasets.length} รายการในระบบ`}
               </p>
             </div>
@@ -273,6 +318,16 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={datasetPage.page}
+              totalPages={datasetPage.totalPages}
+              totalItems={datasetPage.totalItems}
+              pageSize={datasetPage.size}
+              onChange={handleDatasetPageChange}
+            />
+          )}
         </>
       )}
 
@@ -282,27 +337,27 @@ export default function AdminDashboardPage() {
             <div>
               <h1 className="kg-content__title">รายงานทั้งหมด</h1>
               <p className="kg-content__subtitle">
-                ยังไม่แก้ไข {reportCounts.unfixed} · แก้ไขแล้ว {reportCounts.fixed} · ทั้งหมด {reports.length}
+                ยังไม่แก้ไข {reportCounts.unfixed} · แก้ไขแล้ว {reportCounts.fixed} · ทั้งหมด {reportCounts.all}
               </p>
             </div>
             <FilterSelect
               ariaLabel="กรองรายงาน"
               value={reportView}
-              onChange={setReportView}
+              onChange={handleReportViewChange}
               options={REPORT_VIEW_OPTIONS.map((o) => ({
                 value: o.key,
-                label: `${o.label} (${o.key === "all" ? reports.length : reportCounts[o.key]})`,
+                label: `${o.label} (${reportCounts[o.key]})`,
               }))}
             />
           </div>
 
           {loading && <div className="kg-loading">กำลังโหลด...</div>}
 
-          {!loading && visibleReports.length === 0 && <div className="kg-empty">ไม่มีรายงานในหมวดนี้</div>}
+          {!loading && reports.length === 0 && <div className="kg-empty">ไม่มีรายงานในหมวดนี้</div>}
 
           {!loading && (
             <div className="kg-list kg-rpt-list">
-              {visibleReports.length > 0 && (
+              {reports.length > 0 && (
                 <div className="kg-rpt-head" aria-hidden="true">
                   <span>ไฟล์ / ชุดข้อมูล</span>
                   <span>ปัญหาที่รายงาน</span>
@@ -311,7 +366,7 @@ export default function AdminDashboardPage() {
                   <span />
                 </div>
               )}
-              {visibleReports.map((r) => (
+              {reports.map((r) => (
                 <AdminReportTile
                   key={r.reportId}
                   report={r}
@@ -324,6 +379,16 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={reportPage.page}
+              totalPages={reportPage.totalPages}
+              totalItems={reportPage.totalItems}
+              pageSize={reportPage.size}
+              onChange={handleReportPageChange}
+            />
+          )}
         </>
       )}
 
@@ -332,7 +397,7 @@ export default function AdminDashboardPage() {
           <div className="kg-content__header">
             <div>
               <h1 className="kg-content__title">System Logs</h1>
-              <p className="kg-content__subtitle">ประวัติกิจกรรมในระบบ ({logs.length})</p>
+              <p className="kg-content__subtitle">ประวัติกิจกรรมในระบบ ({logPage.totalItems})</p>
             </div>
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
               วันที่
@@ -401,6 +466,16 @@ export default function AdminDashboardPage() {
               </table>
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={logPage.page}
+              totalPages={logPage.totalPages}
+              totalItems={logPage.totalItems}
+              pageSize={logPage.size}
+              onChange={handleLogPageChange}
+            />
+          )}
         </>
       )}
 
@@ -410,8 +485,8 @@ export default function AdminDashboardPage() {
           onClose={() => setModerateTarget(null)}
           onSuccess={() => {
             setModerateTarget(null);
-            if (activeTab === "datasets") loadDatasets(datasetKeyword, datasetCategory, datasetVisibility);
-            if (activeTab === "reports") loadReports();
+            if (activeTab === "datasets") reloadDatasets();
+            if (activeTab === "reports") reloadReports();
           }}
         />
       )}

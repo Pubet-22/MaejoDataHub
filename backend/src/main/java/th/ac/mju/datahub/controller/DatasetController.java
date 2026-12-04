@@ -3,6 +3,7 @@ package th.ac.mju.datahub.controller;
 import th.ac.mju.datahub.dto.request.EditDatasetRequest;
 import th.ac.mju.datahub.dto.request.UploadDatasetRequest;
 import th.ac.mju.datahub.dto.response.ApiResponse;
+import th.ac.mju.datahub.dto.response.PageResponse;
 import th.ac.mju.datahub.dto.response.DatasetResponse;
 import th.ac.mju.datahub.dto.response.VersionResponse;
 import th.ac.mju.datahub.security.CurrentUserProvider;
@@ -52,20 +53,25 @@ public class DatasetController {
     }
 
     @GetMapping("/my")
-    public ApiResponse<List<DatasetResponse>> myDatasets(
+    public ApiResponse<PageResponse<DatasetResponse>> myDatasets(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) String visibility) {
-        var result = datasetService.listMyDatasets(currentUserProvider.getCurrentUser(), keyword, category, visibility);
+            @RequestParam(required = false) String visibility,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        var result = datasetService.listMyDatasets(currentUserProvider.getCurrentUser(),
+                keyword, category, visibility, page, size);
         return ApiResponse.success("ดึงรายการชุดข้อมูลสำเร็จ", result);
     }
 
     @GetMapping("/search")
-    public ApiResponse<List<DatasetResponse>> search(
+    public ApiResponse<PageResponse<DatasetResponse>> search(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) String visibility) {
-        var result = datasetService.search(keyword, category, visibility);
+            @RequestParam(required = false) String visibility,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        var result = datasetService.search(keyword, category, visibility, page, size);
         return ApiResponse.success("ค้นหาสำเร็จ", result);
     }
 

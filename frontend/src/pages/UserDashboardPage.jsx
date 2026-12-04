@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardShell from "../components/DashboardShell";
 import DatasetRow from "../components/DatasetRow";
@@ -6,10 +6,12 @@ import FilterSelect from "../components/FilterSelect";
 import PrivateDatasetPreviewModal from "../components/PrivateDatasetPreviewModal";
 import RequestAccessModal from "../components/RequestAccessModal";
 import AccessRequestTile from "../components/AccessRequestTile";
+import Pagination from "../components/Pagination";
 import { getSession } from "../utils/session";
 import { searchDatasets } from "../api/dataset";
-import { myAccessRequests } from "../api/accessRequest";
+import { myAccessRequests, allMyAccessRequests } from "../api/accessRequest";
 import { CATEGORY_OPTIONS } from "../constants/categories";
+import { EMPTY_PAGE, fetchPage, scrollToTop } from "../utils/paging";
 
 const TABS = [
   { key: "search", label: "ค้นหาข้อมูล" },
@@ -49,9 +51,13 @@ export default function UserDashboardPage() {
     ...CATEGORY_OPTIONS.map((c) => ({ value: c, label: c })),
   ];
   const [statusFilter, setStatusFilter] = useState("");
-  const [datasets, setDatasets] = useState([]);
+  const [datasetPage, setDatasetPage] = useState(EMPTY_PAGE);
   const [approvedDatasetIds, setApprovedDatasetIds] = useState(new Set());
-  const [requests, setRequests] = useState([]);
+  const [requestPage, setRequestPage] = useState(EMPTY_PAGE);
+  const datasets = datasetPage.items;
+  const requests = requestPage.items;
+  // ตัวกรองที่ใช้ค้นหาล่าสุด — ใช้ตอนเปลี่ยนหน้า (ข้อความที่พิมพ์ค้างไว้แต่ยังไม่กดค้นหาจะไม่ถูกนำมาใช้)
+  const datasetQuery = useRef({ kw: "", cat: "", vis: "" });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -59,20 +65,21 @@ export default function UserDashboardPage() {
   const [requestTarget, setRequestTarget] = useState(null);
   const [successMsg, setSuccessMsg] = useState("");
 
-  const loadDatasets = useCallback((kw, cat, vis) => {
+  const loadDatasets = useCallback((kw, cat, vis, page = 0) => {
+    datasetQuery.current = { kw, cat, vis };
     setLoading(true);
     setError("");
-    searchDatasets(kw, cat, vis)
-      .then((res) => setDatasets(res.data))
+    fetchPage((p) => searchDatasets(kw, cat, vis, p), page)
+      .then(setDatasetPage)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const loadRequests = useCallback((status) => {
+  const loadRequests = useCallback((status, page = 0) => {
     setLoading(true);
     setError("");
-    myAccessRequests(status)
-      .then((res) => setRequests(res.data))
+    fetchPage((p) => myAccessRequests(status, p), page)
+      .then(setRequestPage)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -80,8 +87,8 @@ export default function UserDashboardPage() {
   const loadApprovedAccess = useCallback(() => {
     // ดึงคำขอที่ได้รับอนุมัติแล้วทั้งหมด (ไม่จำกัด 5 เพราะระบุ status ชัดเจน)
     // เพื่อรู้ว่าชุดข้อมูล Private ไหนที่ผู้ใช้เปิดดูแบบเต็มได้แล้วบ้าง
-    myAccessRequests("APPROVED")
-      .then((res) => setApprovedDatasetIds(new Set(res.data.map((r) => r.datasetId))))
+    allMyAccessRequests("APPROVED")
+      .then((res) => setApprovedDatasetIds(new Set(res.data.items.map((r) => r.datasetId))))
       .catch(() => {
         // ถ้าดึงไม่สำเร็จ ปล่อยเป็น set ว่างไปก่อน ไม่บล็อกหน้าค้นหา (จะเห็น teaser แทนหน้าเต็มชั่วคราว)
       });
@@ -127,6 +134,17 @@ export default function UserDashboardPage() {
     loadRequests(value);
   }
 
+  function handleDatasetPageChange(page) {
+    const { kw, cat, vis } = datasetQuery.current;
+    loadDatasets(kw, cat, vis, page);
+    scrollToTop();
+  }
+
+  function handleRequestPageChange(page) {
+    loadRequests(statusFilter, page);
+    scrollToTop();
+  }
+
   function handleResend(request) {
     // ส่งคำขอใหม่ = อัปเดตคำขอเดิม (resendId) ไม่ใช่สร้างคำขอใหม่ กันคำขอเก่าค้างไว้
     setRequestTarget({
@@ -160,7 +178,7 @@ export default function UserDashboardPage() {
             <h1 className="kg-hero__title">ค้นหาชุดข้อมูลด้านเกษตรและวิทยาศาสตร์</h1>
             <p className="kg-hero__subtitle">
               {hasAnyFilter
-                ? `ผลลัพธ์ที่ตรงเงื่อนไข ${datasets.length} รายการ`
+                ? `ผลลัพธ์ที่ตรงเงื่อนไข ${datasetPage.totalItems} รายการ`
                 : `ชุดข้อมูลล่าสุด ${datasets.length} รายการ — พิมพ์คำค้นหาหรือเลือกหมวดหมู่ด้านล่างเพื่อดูรายการอื่น`}
             </p>
           </section>
@@ -206,6 +224,16 @@ export default function UserDashboardPage() {
               ))}
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={datasetPage.page}
+              totalPages={datasetPage.totalPages}
+              totalItems={datasetPage.totalItems}
+              pageSize={datasetPage.size}
+              onChange={handleDatasetPageChange}
+            />
+          )}
         </>
       )}
 
@@ -215,7 +243,7 @@ export default function UserDashboardPage() {
             <div>
               <h1 className="kg-content__title">คำขอของฉัน</h1>
               <p className="kg-content__subtitle">
-                ทั้งหมด {requests.length} รายการ
+                ทั้งหมด {requestPage.totalItems} รายการ
               </p>
             </div>
             <FilterSelect
@@ -244,6 +272,16 @@ export default function UserDashboardPage() {
               ))}
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={requestPage.page}
+              totalPages={requestPage.totalPages}
+              totalItems={requestPage.totalItems}
+              pageSize={requestPage.size}
+              onChange={handleRequestPageChange}
+            />
+          )}
         </>
       )}
 
@@ -270,7 +308,7 @@ export default function UserDashboardPage() {
                 : "ส่งคำขอเข้าถึงข้อมูลสำเร็จ รอการพิจารณาจากเจ้าของข้อมูล"
             );
             setTimeout(() => setSuccessMsg(""), 4000);
-            if (activeTab === "requests") loadRequests(statusFilter);
+            if (activeTab === "requests") loadRequests(statusFilter, requestPage.page);
             loadApprovedAccess();
           }}
         />

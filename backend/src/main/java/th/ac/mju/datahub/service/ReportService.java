@@ -1,6 +1,7 @@
 package th.ac.mju.datahub.service;
 
 import th.ac.mju.datahub.dto.request.CreateReportRequest;
+import th.ac.mju.datahub.dto.response.PageResponse;
 import th.ac.mju.datahub.dto.response.ReportResponse;
 import th.ac.mju.datahub.entity.*;
 import th.ac.mju.datahub.exception.ResourceNotFoundException;
@@ -9,11 +10,11 @@ import th.ac.mju.datahub.repository.DatasetFileRepository;
 import th.ac.mju.datahub.repository.DatasetRepository;
 import th.ac.mju.datahub.repository.ReportRepository;
 import th.ac.mju.datahub.repository.UserRepository;
+import th.ac.mju.datahub.util.Paging;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
-import java.util.Comparator;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +26,10 @@ public class ReportService {
     private final UserRepository userRepository;
     private final SystemLogService systemLogService;
     private final DatasetService datasetService;
+
+    /** ใหม่สุดก่อน (reportId เป็นตัวตัดสินเมื่อเวลาเท่ากัน ให้ลำดับหน้าคงที่) */
+    public static final Sort NEWEST_FIRST =
+            Sort.by(Sort.Direction.DESC, "reportDate").and(Sort.by(Sort.Direction.DESC, "reportId"));
 
     /** รายงานระดับ "ไฟล์" — ผู้รายงานต้องเข้าถึงไฟล์นั้นได้จริง (Public หรือได้รับอนุมัติแล้ว) */
     public ReportResponse createReport(CreateReportRequest req, User currentUser) {
@@ -62,40 +67,31 @@ public class ReportService {
         return toResponse(saved);
     }
 
-    public List<ReportResponse> listMyReports(User currentUser, String statusFilter) {
-        List<Report> all = reportRepository.findByReporterId(currentUser.getUserId()).stream()
-                .filter(r -> r.getFileId() != null)   // รายงานเก่า (ผูกกับ dataset) ถูก freeze
-                .toList();
-        return filterSortLimit(all, statusFilter);
+    public PageResponse<ReportResponse> listMyReports(User currentUser, String statusFilter,
+                                                      Integer page, Integer size) {
+        return pageReports(currentUser.getUserId(), null, statusFilter, page, size);
     }
 
-    public List<ReportResponse> listReportsForOwner(User currentUser, String statusFilter) {
+    public PageResponse<ReportResponse> listReportsForOwner(User currentUser, String statusFilter,
+                                                            Integer page, Integer size) {
         if (currentUser.getRole() != Role.DATA_OWNER) {
-                throw new ValidationException("เฉพาะเจ้าของข้อมูลเท่านั้นที่เข้าถึงส่วนนี้ได้");
+            throw new ValidationException("เฉพาะเจ้าของข้อมูลเท่านั้นที่เข้าถึงส่วนนี้ได้");
         }
-        List<String> myDatasetIds = datasetRepository.findByOwnerId(currentUser.getUserId())
-                .stream().map(Dataset::getDatasetId).toList();
+        return pageReports(null, currentUser.getUserId(), statusFilter, page, size);
+    }
 
-        if (myDatasetIds.isEmpty()) {
-                return List.of();
+    /** กรอง เรียง (ใหม่สุดก่อน) และแบ่งหน้าในฐานข้อมูล — รายงานเก่าที่ผูกกับ dataset (fileId = null) ถูก freeze ไม่แสดง */
+    private PageResponse<ReportResponse> pageReports(String reporterId, String ownerId, String statusFilter,
+                                                     Integer page, Integer size) {
+        ReportStatus status;
+        try {
+            status = Paging.parseEnum(ReportStatus.class, statusFilter);
+        } catch (IllegalArgumentException e) {
+            return PageResponse.empty(Paging.DEFAULT_SIZE);
         }
-        List<Report> all = reportRepository.findByDatasetIdIn(myDatasetIds).stream()
-                .filter(r -> r.getFileId() != null)   // รายงานเก่า (ผูกกับ dataset) ถูก freeze
-                .toList();
-        return filterSortLimit(all, statusFilter);
-        }
-
-    private List<ReportResponse> filterSortLimit(List<Report> all, String statusFilter) {
-        List<Report> filtered = (statusFilter == null || statusFilter.isBlank())
-                ? all
-                : all.stream().filter(r -> r.getStatus().name().equalsIgnoreCase(statusFilter)).toList();
-
-        List<Report> sorted = filtered.stream()
-                .sorted(Comparator.comparing(Report::getReportDate).reversed())
-                .toList();
-
-        // แสดงทั้งหมด (ไม่จำกัด 5 รายการอีกแล้ว)
-        return sorted.stream().map(this::toResponse).toList();
+        var result = reportRepository.searchPage(reporterId, ownerId, status, null,
+                Paging.of(page, size, NEWEST_FIRST));
+        return PageResponse.from(result, this::toResponse);
     }
 
     ReportResponse toResponse(Report r) {

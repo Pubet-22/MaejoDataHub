@@ -11,7 +11,7 @@ import { getAttachmentKind } from "../utils/attachmentKind";
 import DatasetMetaForm from "../components/DatasetMetaForm";
 import { getSession } from "../utils/session";
 import { viewDataset, editDataset, fetchFileBlob, addFiles, deleteDatasetFile, replaceDatasetFile, fetchDownloadAllBlob } from "../api/dataset";
-import { myAccessRequests } from "../api/accessRequest";
+import { allMyAccessRequests } from "../api/accessRequest";
 import CategoryThumb from "../components/CategoryThumb";
 
 const VISIBILITY_LABEL = { PUBLIC: "Public", PRIVATE: "Private" };
@@ -287,8 +287,8 @@ export default function DatasetDetailPage() {
   function checkApprovedAccess() {
     // เช็คว่าเคยได้รับอนุมัติสิทธิ์ชุดข้อมูลนี้ไปแล้วหรือยัง เพื่อซ่อน banner "ขอสิทธิ์" ถ้ามีสิทธิ์แล้ว
     if (session.role !== "USER") return;
-    myAccessRequests("APPROVED")
-      .then((res) => setHasApprovedAccess(res.data.some((r) => r.datasetId === id)))
+    allMyAccessRequests("APPROVED")
+      .then((res) => setHasApprovedAccess(res.data.items.some((r) => r.datasetId === id)))
       .catch(() => {
         // เช็คไม่สำเร็จ ปล่อยเป็น false ไปก่อน (banner จะยังโชว์อยู่ ไม่ใช่ปัญหาใหญ่)
       });

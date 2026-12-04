@@ -46,3 +46,16 @@ export async function apiRequest(path, options = {}) {
 
   return body;
 }
+
+/** จำนวนรายการต่อหน้าของทุกหน้าที่แบ่งหน้า */
+export const PAGE_SIZE = 10;
+
+/**
+ * สร้าง query string จาก object — ข้ามค่าว่าง/null/undefined แต่เก็บเลข 0 ไว้ (page เริ่มที่ 0)
+ * @returns {string} เช่น "?page=0&size=10" หรือ "" ถ้าไม่มีพารามิเตอร์
+ */
+export function toQuery(params) {
+  const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "");
+  if (entries.length === 0) return "";
+  return "?" + entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+}

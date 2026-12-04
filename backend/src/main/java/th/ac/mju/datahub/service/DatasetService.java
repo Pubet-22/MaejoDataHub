@@ -3,13 +3,19 @@ package th.ac.mju.datahub.service;
 import th.ac.mju.datahub.dto.request.EditDatasetRequest;
 import th.ac.mju.datahub.dto.request.UploadDatasetRequest;
 import th.ac.mju.datahub.dto.response.DatasetResponse;
+import th.ac.mju.datahub.dto.response.PageResponse;
 import th.ac.mju.datahub.dto.response.VersionResponse;
 import th.ac.mju.datahub.entity.*;
 import th.ac.mju.datahub.exception.ResourceNotFoundException;
 import th.ac.mju.datahub.exception.ValidationException;
 import th.ac.mju.datahub.repository.*;
 import th.ac.mju.datahub.util.FileStorageUtil;
+import th.ac.mju.datahub.util.Paging;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -39,6 +45,10 @@ public class DatasetService {
     private final DatasetVersionService versionService;
 
     private static final int MAX_FILES_PER_REQUEST = 20;
+    /** จำนวนชุดข้อมูลล่าสุดที่แสดงเมื่อยังไม่ได้ค้นหาหรือเลือกตัวกรอง */
+    private static final int LATEST_LIMIT = 5;
+    private static final Sort NEWEST_FIRST =
+            Sort.by(Sort.Direction.DESC, "uploadDate").and(Sort.by(Sort.Direction.DESC, "datasetId"));
 
     @Transactional
     public DatasetResponse upload(UploadDatasetRequest req, List<MultipartFile> files, User owner) {
@@ -237,52 +247,49 @@ public class DatasetService {
         return toResponse(saved);
     }
 
-    public List<DatasetResponse> listMyDatasets(User owner, String keyword, String category, String visibility) {
-        List<Dataset> all = datasetRepository.findByOwnerId(owner.getUserId());
-
-        List<Dataset> filtered = all.stream()
-                .filter(d -> keyword == null || keyword.isBlank()
-                        || d.getTitle().toLowerCase().contains(keyword.trim().toLowerCase()))
-                .filter(d -> category == null || category.isBlank() || category.equalsIgnoreCase(d.getCategory()))
-                .filter(d -> visibility == null || visibility.isBlank()
-                        || visibility.equalsIgnoreCase(d.getVisibility().name()))
-                .sorted(Comparator.comparing(Dataset::getUploadDate).reversed())
-                .toList();
-
-        boolean noFilterAtAll = (keyword == null || keyword.isBlank())
-                && (category == null || category.isBlank())
-                && (visibility == null || visibility.isBlank());
-
-        if (noFilterAtAll) {
-            filtered = filtered.stream().limit(5).toList();
-        }
-
-        return filtered.stream().map(this::toResponse).toList();
+    /** รายการชุดข้อมูลของเจ้าของ (ทุกสถานะ) แบบแบ่งหน้า */
+    public PageResponse<DatasetResponse> listMyDatasets(User owner, String keyword, String category, String visibility,
+                                                        Integer page, Integer size) {
+        return pageDatasets(owner.getUserId(), false, keyword, category, visibility, page, size);
     }
 
-    public List<DatasetResponse> search(String keyword, String category, String visibility) {
-        List<Dataset> results = (keyword == null || keyword.isBlank())
-                ? datasetRepository.findAll()
-                : datasetRepository.findByTitleContainingIgnoreCase(keyword.trim());
+    /** ค้นหาชุดข้อมูลที่ยังเปิดใช้งานแบบแบ่งหน้า */
+    public PageResponse<DatasetResponse> search(String keyword, String category, String visibility,
+                                                Integer page, Integer size) {
+        // ไฟล์ที่ถูกระงับยังแสดงในรายการ (ผู้ใช้ทั่วไปทำอะไรกับไฟล์นั้นไม่ได้ — ดู checkFileAccess)
+        return pageDatasets(null, true, keyword, category, visibility, page, size);
+    }
 
-        List<Dataset> filtered = results.stream()
-                .filter(d -> d.getStatus() == DatasetStatus.ACTIVE)
-                .filter(d -> category == null || category.isBlank() || category.equalsIgnoreCase(d.getCategory()))
-                .filter(d -> visibility == null || visibility.isBlank()
-                        || visibility.equalsIgnoreCase(d.getVisibility().name()))
-                .sorted(Comparator.comparing(Dataset::getUploadDate).reversed())
-                .toList();
-
-        boolean noFilterAtAll = (keyword == null || keyword.isBlank())
-                && (category == null || category.isBlank())
-                && (visibility == null || visibility.isBlank());
-
-        if (noFilterAtAll) {
-            filtered = filtered.stream().limit(5).toList();
+    /**
+     * กรอง เรียง และแบ่งหน้าในฐานข้อมูล แล้วแปลงเป็น response เฉพาะรายการในหน้านั้น
+     * ownerId = null คือทุกเจ้าของ; activeOnly = เฉพาะชุดข้อมูลที่ยังเปิดใช้งาน
+     * ถ้าไม่มีตัวกรองเลย จะแสดงเฉพาะ LATEST_LIMIT รายการล่าสุด (หน้าเดียว) เหมือนเดิม
+     */
+    public PageResponse<DatasetResponse> pageDatasets(String ownerId, boolean activeOnly, String keyword,
+                                                      String category, String visibility,
+                                                      Integer page, Integer size) {
+        Visibility vis;
+        try {
+            vis = Paging.parseEnum(Visibility.class, visibility);
+        } catch (IllegalArgumentException e) {
+            return PageResponse.empty(Paging.DEFAULT_SIZE);
         }
 
-        // ไฟล์ที่ถูกระงับยังแสดงในรายการ (ผู้ใช้ทั่วไปทำอะไรกับไฟล์นั้นไม่ได้ — ดู checkFileAccess)
-        return filtered.stream().map(this::toResponse).toList();
+        boolean noFilterAtAll = Paging.blankToNull(keyword) == null
+                && Paging.blankToNull(category) == null
+                && vis == null;
+        Pageable pageable = noFilterAtAll
+                ? PageRequest.of(0, LATEST_LIMIT, NEWEST_FIRST)
+                : Paging.of(page, size, NEWEST_FIRST);
+
+        Page<Dataset> result = datasetRepository.searchPage(ownerId, activeOnly, Paging.likeKeyword(keyword),
+                Paging.blankToNull(category), vis, pageable);
+
+        if (noFilterAtAll) {
+            List<DatasetResponse> items = result.getContent().stream().map(this::toResponse).toList();
+            return new PageResponse<>(items, 0, LATEST_LIMIT, items.size(), 1);
+        }
+        return PageResponse.from(result, this::toResponse);
     }
 
     public List<String> listCategories() {

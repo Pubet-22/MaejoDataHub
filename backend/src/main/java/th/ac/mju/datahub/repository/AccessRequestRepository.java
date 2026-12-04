@@ -2,6 +2,8 @@ package th.ac.mju.datahub.repository;
 
 import th.ac.mju.datahub.entity.AccessRequest;
 import th.ac.mju.datahub.entity.RequestStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +16,15 @@ public interface AccessRequestRepository extends JpaRepository<AccessRequest, St
     List<AccessRequest> findByRequesterId(String requesterId);
     List<AccessRequest> findByDatasetId(String datasetId);
     List<AccessRequest> findByDatasetIdIn(List<String> datasetIds);
+
+    /** คำขอแบบแบ่งหน้า: requesterId = ของผู้ขอ, ownerId = ชุดข้อมูลของเจ้าของคนนี้, status; null = ไม่กรอง */
+    @Query("SELECT a FROM AccessRequest a WHERE (:requesterId IS NULL OR a.requesterId = :requesterId) "
+            + "AND (:ownerId IS NULL OR a.datasetId IN (SELECT d.datasetId FROM Dataset d WHERE d.ownerId = :ownerId)) "
+            + "AND (:status IS NULL OR a.status = :status)")
+    Page<AccessRequest> searchPage(@Param("requesterId") String requesterId,
+                                   @Param("ownerId") String ownerId,
+                                   @Param("status") RequestStatus status,
+                                   Pageable pageable);
     List<AccessRequest> findByRequesterIdAndDatasetIdAndStatus(
             String requesterId, String datasetId, RequestStatus status);
     boolean existsByPreviousRequestId(String previousRequestId);

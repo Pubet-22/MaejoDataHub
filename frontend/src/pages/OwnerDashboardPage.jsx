@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardShell from "../components/DashboardShell";
 import DatasetRow from "../components/DatasetRow";
@@ -7,12 +7,14 @@ import UploadDatasetModal from "../components/UploadDatasetModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import AccessRequestTile from "../components/AccessRequestTile";
 import ReportTile from "../components/ReportTile";
+import Pagination from "../components/Pagination";
 import { getSession } from "../utils/session";
 import { myDatasets, deleteDataset } from "../api/dataset";
 import { ownerAccessRequests, approveAccessRequest, rejectAccessRequest } from "../api/accessRequest";
 import { ownerReports } from "../api/report";
 import { replaceDatasetFile } from "../api/dataset";
 import { CATEGORY_OPTIONS } from "../constants/categories";
+import { EMPTY_PAGE, fetchPage, scrollToTop } from "../utils/paging";
 
 const TABS = [
   { key: "datasets", label: "ชุดข้อมูลของฉัน" },
@@ -64,38 +66,44 @@ export default function OwnerDashboardPage() {
   const [requestStatus, setRequestStatus] = useState("");
   const [reportStatus, setReportStatus] = useState("");
 
-  const [datasets, setDatasets] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [reports, setReports] = useState([]);
+  const [datasetPage, setDatasetPage] = useState(EMPTY_PAGE);
+  const [requestPage, setRequestPage] = useState(EMPTY_PAGE);
+  const [reportPage, setReportPage] = useState(EMPTY_PAGE);
+  const datasets = datasetPage.items;
+  const requests = requestPage.items;
+  const reports = reportPage.items;
+  // ตัวกรองที่ใช้ค้นหาล่าสุด — ใช้ตอนเปลี่ยนหน้า/โหลดซ้ำ (คำที่พิมพ์ค้างไว้แต่ยังไม่กดค้นหาจะไม่ถูกนำมาใช้)
+  const datasetQuery = useRef({ kw: "", cat: "", vis: "" });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [showUpload, setShowUpload] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const loadDatasets = useCallback((kw, cat, vis) => {
+  const loadDatasets = useCallback((kw, cat, vis, page = 0) => {
+    datasetQuery.current = { kw, cat, vis };
     setLoading(true);
     setError("");
-    myDatasets(kw, cat, vis)
-      .then((res) => setDatasets(res.data))
+    fetchPage((p) => myDatasets(kw, cat, vis, p), page)
+      .then(setDatasetPage)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const loadRequests = useCallback((status) => {
+  const loadRequests = useCallback((status, page = 0) => {
     setLoading(true);
     setError("");
-    ownerAccessRequests(status)
-      .then((res) => setRequests(res.data))
+    fetchPage((p) => ownerAccessRequests(status, p), page)
+      .then(setRequestPage)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const loadReports = useCallback((status) => {
+  const loadReports = useCallback((status, page = 0) => {
     setLoading(true);
     setError("");
-    ownerReports(status)
-      .then((res) => setReports(res.data))
+    fetchPage((p) => ownerReports(status, p), page)
+      .then(setReportPage)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -136,11 +144,31 @@ export default function OwnerDashboardPage() {
     loadReports(value);
   }
 
+  function reloadDatasets(page = datasetPage.page) {
+    const { kw, cat, vis } = datasetQuery.current;
+    loadDatasets(kw, cat, vis, page);
+  }
+
+  function handleDatasetPageChange(page) {
+    reloadDatasets(page);
+    scrollToTop();
+  }
+
+  function handleRequestPageChange(page) {
+    loadRequests(requestStatus, page);
+    scrollToTop();
+  }
+
+  function handleReportPageChange(page) {
+    loadReports(reportStatus, page);
+    scrollToTop();
+  }
+
   async function handleDeleteConfirm() {
     try {
       await deleteDataset(deleteTarget.datasetId);
       setDeleteTarget(null);
-      loadDatasets(datasetKeyword, datasetCategory, datasetVisibility);
+      reloadDatasets();
     } catch (err) {
       setError(err.message);
       setDeleteTarget(null);
@@ -149,18 +177,18 @@ export default function OwnerDashboardPage() {
 
   async function handleApprove(id) {
     await approveAccessRequest(id);
-    loadRequests(requestStatus);
+    loadRequests(requestStatus, requestPage.page);
   }
 
   async function handleReject(id, rejectReason) {
     await rejectAccessRequest(id, rejectReason);
-    loadRequests(requestStatus);
+    loadRequests(requestStatus, requestPage.page);
   }
 
   // แทนที่ไฟล์ที่ถูกรายงาน → ระบบส่งให้แอดมินตรวจสอบอัตโนมัติ
   async function handleReplaceFile(report, file) {
     await replaceDatasetFile(report.datasetId, report.fileId, file);
-    loadReports(reportStatus);
+    loadReports(reportStatus, reportPage.page);
   }
 
   if (!session) return null;
@@ -176,7 +204,7 @@ export default function OwnerDashboardPage() {
               <h1 className="kg-content__title">ชุดข้อมูลของฉัน</h1>
               <p className="kg-content__subtitle">
                 {datasetKeyword || datasetCategory || datasetVisibility
-                  ? `ผลลัพธ์ที่ตรงเงื่อนไข (${datasets.length})`
+                  ? `ผลลัพธ์ที่ตรงเงื่อนไข (${datasetPage.totalItems})`
                   : `ล่าสุด ${datasets.length} รายการ`}
               </p>
             </div>
@@ -230,6 +258,16 @@ export default function OwnerDashboardPage() {
               ))}
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={datasetPage.page}
+              totalPages={datasetPage.totalPages}
+              totalItems={datasetPage.totalItems}
+              pageSize={datasetPage.size}
+              onChange={handleDatasetPageChange}
+            />
+          )}
         </>
       )}
 
@@ -239,7 +277,7 @@ export default function OwnerDashboardPage() {
             <div>
               <h1 className="kg-content__title">คำขอเข้าถึงข้อมูล</h1>
               <p className="kg-content__subtitle">
-                คำขอทั้งหมดรวมประวัติการอนุมัติ ({requests.length})
+                คำขอทั้งหมดรวมประวัติการอนุมัติ ({requestPage.totalItems})
               </p>
             </div>
             <FilterSelect value={requestStatus} onChange={handleRequestStatusChange} options={REQUEST_STATUS_FILTERS} />
@@ -264,6 +302,16 @@ export default function OwnerDashboardPage() {
               ))}
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={requestPage.page}
+              totalPages={requestPage.totalPages}
+              totalItems={requestPage.totalItems}
+              pageSize={requestPage.size}
+              onChange={handleRequestPageChange}
+            />
+          )}
         </>
       )}
 
@@ -273,7 +321,7 @@ export default function OwnerDashboardPage() {
             <div>
               <h1 className="kg-content__title">รายงานปัญหา</h1>
               <p className="kg-content__subtitle">
-                รายงานทั้งหมดรวมประวัติที่ปิดเคสแล้ว ({reports.length})
+                รายงานทั้งหมดรวมประวัติที่ปิดเคสแล้ว ({reportPage.totalItems})
               </p>
             </div>
             <FilterSelect value={reportStatus} onChange={handleReportStatusChange} options={REPORT_STATUS_FILTERS} />
@@ -292,6 +340,16 @@ export default function OwnerDashboardPage() {
               ))}
             </div>
           )}
+
+          {!loading && (
+            <Pagination
+              page={reportPage.page}
+              totalPages={reportPage.totalPages}
+              totalItems={reportPage.totalItems}
+              pageSize={reportPage.size}
+              onChange={handleReportPageChange}
+            />
+          )}
         </>
       )}
 
@@ -300,7 +358,7 @@ export default function OwnerDashboardPage() {
           onClose={() => setShowUpload(false)}
           onSuccess={() => {
             setShowUpload(false);
-            loadDatasets(datasetKeyword, datasetCategory, datasetVisibility);
+            reloadDatasets(0);
           }}
         />
       )}

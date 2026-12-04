@@ -1,4 +1,4 @@
-import { apiRequest, API_BASE_URL } from "./client";
+import { apiRequest, API_BASE_URL, PAGE_SIZE, toQuery } from "./client";
 import { getSession } from "../utils/session";
 
 /**
@@ -13,14 +13,19 @@ export function requestAccess({ datasetId, reason, file }) {
   return apiRequest("/access-requests", { method: "POST", body: formData });
 }
 
-export function myAccessRequests(status) {
-  const q = status ? `?status=${encodeURIComponent(status)}` : "";
-  return apiRequest(`/access-requests/my${q}`);
+/** ผลลัพธ์แบ่งหน้า: res.data = { items, page, size, totalItems, totalPages } */
+export function myAccessRequests(status, page = 0) {
+  return apiRequest(`/access-requests/my${toQuery({ status, page, size: PAGE_SIZE })}`);
 }
 
-export function ownerAccessRequests(status) {
-  const q = status ? `?status=${encodeURIComponent(status)}` : "";
-  return apiRequest(`/access-requests/owner${q}`);
+/** คำขอของฉันทั้งหมดในสถานะนั้น (ไม่แบ่งหน้า) — ใช้เช็คว่าชุดข้อมูลไหนได้รับอนุมัติแล้ว */
+export function allMyAccessRequests(status) {
+  return apiRequest(`/access-requests/my${toQuery({ status })}`);
+}
+
+/** ผลลัพธ์แบ่งหน้า: res.data = { items, page, size, totalItems, totalPages } */
+export function ownerAccessRequests(status, page = 0) {
+  return apiRequest(`/access-requests/owner${toQuery({ status, page, size: PAGE_SIZE })}`);
 }
 
 export function approveAccessRequest(id) {

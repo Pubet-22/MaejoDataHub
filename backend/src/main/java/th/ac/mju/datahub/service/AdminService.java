@@ -9,10 +9,12 @@ import th.ac.mju.datahub.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import java.util.Comparator;
+import th.ac.mju.datahub.util.Paging;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -29,9 +31,11 @@ public class AdminService {
     private final ReportService reportService;
     private final DatasetService datasetService;
 
-    /** date (yyyy-MM-dd) = ดูเฉพาะวันนั้น; ถ้าไม่ส่ง date จะใช้ range เดิม (day/week/month/all) */
-    public List<SystemLogResponse> listLogs(String range, String date, String keyword) {
-        List<SystemLog> all = systemLogRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"));
+    /** date (yyyy-MM-dd) = ดูเฉพาะวันนั้น; ถ้าไม่ส่ง date จะใช้ range เดิม (day/week/month/all) — กรองและแบ่งหน้าในฐานข้อมูล */
+    public PageResponse<SystemLogResponse> listLogs(String range, String date, String keyword,
+                                                    Integer page, Integer size) {
+        LocalDateTime from = null;
+        LocalDateTime to = null;
 
         if (date != null && !date.isBlank()) {
             java.time.LocalDate day;
@@ -40,49 +44,41 @@ public class AdminService {
             } catch (java.time.format.DateTimeParseException e) {
                 throw new ValidationException("รูปแบบวันที่ไม่ถูกต้อง (ต้องเป็น yyyy-MM-dd)");
             }
-            LocalDateTime start = day.atStartOfDay();
-            LocalDateTime end = start.plusDays(1);
-            all = all.stream().filter(l -> !l.getCreatedAt().isBefore(start) && l.getCreatedAt().isBefore(end)).toList();
-            range = "all";
-        }
-
-        LocalDateTime cutoff;
-        if ("day".equalsIgnoreCase(range)) {
-            cutoff = LocalDateTime.now().minusDays(1);
+            from = day.atStartOfDay();
+            to = from.plusDays(1);
+        } else if ("day".equalsIgnoreCase(range)) {
+            from = LocalDateTime.now().minusDays(1);
         } else if ("week".equalsIgnoreCase(range)) {
-            cutoff = LocalDateTime.now().minusWeeks(1);
+            from = LocalDateTime.now().minusWeeks(1);
         } else if ("month".equalsIgnoreCase(range)) {
-            cutoff = LocalDateTime.now().minusMonths(1);
-        } else {
-            cutoff = null;
+            from = LocalDateTime.now().minusMonths(1);
         }
 
-        List<SystemLog> filtered = (cutoff == null)
-                ? all
-                : all.stream().filter(l -> l.getCreatedAt().isAfter(cutoff)).toList();
-
-        if (keyword != null && !keyword.isBlank()) {
-            String kw = keyword.trim().toLowerCase();
-            filtered = filtered.stream().filter(l ->
-                    (l.getAction() != null && l.getAction().toLowerCase().contains(kw))
-                            || (l.getDescription() != null && l.getDescription().toLowerCase().contains(kw))
-                            || (l.getUserId() != null && l.getUserId().toLowerCase().contains(kw))
-            ).toList();
-        }
-
-        return filtered.stream().map(this::toLogResponse).toList();
+        Sort newestFirst = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "systemLogId"));
+        var result = systemLogRepository.searchPage(from, to, Paging.likeKeyword(keyword),
+                Paging.of(page, size, newestFirst));
+        return PageResponse.from(result, this::toLogResponse);
     }
 
     /** view: "open" = ยังไม่ปิดเคส (ค่าเริ่มต้น), "fixed" = ปิดเคสแล้ว (RESOLVED), "all" = ทั้งหมด */
-    public List<ReportResponse> listAllReports(String view) {
-        return reportRepository.findAll().stream()
-                .filter(r -> r.getFileId() != null)   // รายงานเก่า (ผูกกับ dataset) ถูก freeze ไม่แสดง
-                .filter(r -> "all".equalsIgnoreCase(view)
-                        || ("fixed".equalsIgnoreCase(view) ? r.getStatus() == ReportStatus.RESOLVED
-                                                           : r.getStatus() != ReportStatus.RESOLVED))
-                .sorted(Comparator.comparing(Report::getReportDate).reversed())
-                .map(reportService::toResponse)
-                .toList();
+    public PageResponse<ReportResponse> listAllReports(String view, Integer page, Integer size) {
+        ReportStatus status = "fixed".equalsIgnoreCase(view) ? ReportStatus.RESOLVED : null;
+        ReportStatus excluded = ("fixed".equalsIgnoreCase(view) || "all".equalsIgnoreCase(view))
+                ? null : ReportStatus.RESOLVED;
+        var result = reportRepository.searchPage(null, null, status, excluded,
+                Paging.of(page, size, ReportService.NEWEST_FIRST));
+        return PageResponse.from(result, reportService::toResponse);
+    }
+
+    /** จำนวนรายงานแยกตามมุมมอง (สำหรับตัวกรองหน้าแอดมิน) */
+    public Map<String, Long> countReports() {
+        long all = reportRepository.countByFileIdIsNotNull();
+        long fixed = reportRepository.countByFileIdIsNotNullAndStatus(ReportStatus.RESOLVED);
+        Map<String, Long> counts = new LinkedHashMap<>();
+        counts.put("unfixed", all - fixed);
+        counts.put("fixed", fixed);
+        counts.put("all", all);
+        return counts;
     }
 
     /** แอดมินยืนยันว่าไฟล์ที่ถูกรายงานมีปัญหาจริง -> ซ่อนไฟล์ (ค้นหา/ขอสิทธิ์ใหม่ไม่ได้ ผู้ที่เคยได้รับอนุมัติยังโหลดซ้ำได้) */
@@ -164,27 +160,9 @@ public class AdminService {
         return reportService.toResponse(saved);
     }
 
-    public List<DatasetResponse> listAllDatasets(String keyword, String category, String visibility) {
-        List<Dataset> all = datasetRepository.findAll();
-
-        List<Dataset> filtered = all.stream()
-            .filter(d -> keyword == null || keyword.isBlank()
-                    || d.getTitle().toLowerCase().contains(keyword.trim().toLowerCase()))
-            .filter(d -> category == null || category.isBlank() || category.equalsIgnoreCase(d.getCategory()))
-            .filter(d -> visibility == null || visibility.isBlank()
-                    || visibility.equalsIgnoreCase(d.getVisibility().name()))
-            .sorted(Comparator.comparing(Dataset::getUploadDate).reversed())
-            .toList();
-
-        boolean noFilterAtAll = (keyword == null || keyword.isBlank())
-            && (category == null || category.isBlank())
-            && (visibility == null || visibility.isBlank());
-
-        if (noFilterAtAll) {
-            filtered = filtered.stream().limit(5).toList();
-        }
-
-        return filtered.stream().map(datasetService::toResponse).toList();
+    public PageResponse<DatasetResponse> listAllDatasets(String keyword, String category, String visibility,
+                                                         Integer page, Integer size) {
+        return datasetService.pageDatasets(null, false, keyword, category, visibility, page, size);
     }
 
     public DatasetResponse moderateDataset(String datasetId, AdminEditDatasetRequest req, String adminUsername) {
