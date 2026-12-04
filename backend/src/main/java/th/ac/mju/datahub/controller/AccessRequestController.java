@@ -9,6 +9,9 @@ import th.ac.mju.datahub.security.CurrentUserProvider;
 import th.ac.mju.datahub.service.AccessRequestService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
@@ -17,8 +20,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
@@ -79,7 +83,7 @@ public class AccessRequestController {
     }
 
     @GetMapping("/{id}/attachment")
-    public ResponseEntity<byte[]> attachment(@PathVariable String id) {
+    public ResponseEntity<Resource> attachment(@PathVariable String id) {
         if (isAdmin()) {
             throw new ValidationException("ผู้ดูแลระบบไม่มีสิทธิ์ดูไฟล์แนบของคำขอ");
         }
@@ -89,20 +93,22 @@ public class AccessRequestController {
             throw new ValidationException("คำขอนี้ไม่มีไฟล์แนบ");
         }
 
-        try {
-            byte[] bytes = Files.readAllBytes(Paths.get(request.getAttachmentFilePath()));
-
-            // เดา content-type จากนามสกุลไฟล์ เพื่อให้เบราว์เซอร์แสดงรูปภาพแบบ inline ได้
-            // (ไม่ต้องดาวน์โหลดก่อนถึงจะดูได้) แทนที่จะบังคับเป็น octet-stream เสมอ
-            MediaType mediaType = MediaTypeFactory.getMediaType(request.getAttachmentFileName())
-                    .orElse(MediaType.APPLICATION_OCTET_STREAM);
-
-            return ResponseEntity.ok()
-                    .contentType(mediaType)
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + request.getAttachmentFileName() + "\"")
-                    .body(bytes);
-        } catch (IOException e) {
-            throw new ValidationException("ไม่สามารถเปิดไฟล์แนบได้: " + e.getMessage());
+        Path path = Paths.get(request.getAttachmentFilePath());
+        if (!Files.isReadable(path)) {
+            throw new ValidationException("ไม่สามารถเปิดไฟล์แนบได้: ไม่พบไฟล์บนเซิร์ฟเวอร์");
         }
+
+        // เดา content-type จากนามสกุลไฟล์ เพื่อให้เบราว์เซอร์แสดงรูปภาพแบบ inline ได้
+        // (ไม่ต้องดาวน์โหลดก่อนถึงจะดูได้) แทนที่จะบังคับเป็น octet-stream เสมอ
+        MediaType mediaType = MediaTypeFactory.getMediaType(request.getAttachmentFileName())
+                .orElse(MediaType.APPLICATION_OCTET_STREAM);
+        // builder encode ชื่อไฟล์ภาษาไทยให้ถูกต้อง (ต่อ string ตรงๆ ชื่อไทยจะกลายเป็นช่องว่าง)
+        String disposition = ContentDisposition.inline()
+                .filename(request.getAttachmentFileName(), StandardCharsets.UTF_8).build().toString();
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .body(new FileSystemResource(path));
     }
 }

@@ -37,14 +37,16 @@ public class ReportService {
             throw new ValidationException("ไม่สามารถรายงานไฟล์ของตนเองได้");
         }
 
-        // ผู้รายงานต้องมีสิทธิ์เห็นไฟล์นี้ (กันการรายงานมั่ว / รายงานไฟล์ Private ที่ยังไม่มีสิทธิ์)
-        datasetService.checkFileAccess(dataset, file, currentUser);
-
         // กันรายงานซ้ำจากคนเดิมในไฟล์เดิมที่ยังไม่ปิดเคส
+        // ต้องเช็กก่อน checkFileAccess: ไฟล์ที่มีรายงานค้างจะถูกล็อก และ checkFileAccess จะตอบข้อความกลางๆ แทน
         if (reportRepository.existsByReporterIdAndFileIdAndStatusNot(
                 currentUser.getUserId(), file.getFileId(), ReportStatus.RESOLVED)) {
             throw new ValidationException("คุณได้รายงานไฟล์นี้ไปแล้ว และยังอยู่ระหว่างการตรวจสอบ");
         }
+
+        // ผู้รายงานต้องมีสิทธิ์เห็นไฟล์นี้ (กันการรายงานมั่ว / รายงานไฟล์ Private ที่ยังไม่มีสิทธิ์)
+        // ไฟล์ที่ผู้อื่นรายงานไว้แล้วและยังไม่ปิดเคสจะถูกล็อก จึงรายงานซ้ำไม่ได้ (ได้ข้อความว่ากำลังรอตรวจสอบ)
+        datasetService.checkFileAccess(dataset, file, currentUser);
 
         Report report = new Report();
         report.setDatasetId(dataset.getDatasetId());

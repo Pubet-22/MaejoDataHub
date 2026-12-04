@@ -52,7 +52,7 @@ public class Report {
     protected void onCreate() {
         this.reportDate = LocalDateTime.now();
         if (this.reportId == null) {
-            this.reportId = "R" + System.currentTimeMillis();
+            this.reportId = "R" + java.util.UUID.randomUUID().toString().replace("-", "");
         }
         if (this.status == null) {
             this.status = ReportStatus.PENDING;

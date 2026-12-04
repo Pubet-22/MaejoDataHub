@@ -9,6 +9,7 @@ import th.ac.mju.datahub.repository.*;
 import th.ac.mju.datahub.util.FileStorageUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
@@ -27,6 +28,7 @@ public class AccessRequestService {
     private final FileStorageUtil fileStorageUtil;
     private final SystemLogService systemLogService;
 
+    @Transactional
     public AccessRequestResponse requestAccess(String datasetId, String reason, MultipartFile file, User currentUser) {
 
         if (currentUser.getRole() != Role.USER) {
@@ -38,6 +40,8 @@ public class AccessRequestService {
         if (reason.trim().length() > 100) {
             throw new ValidationException("เหตุผลต้องไม่เกิน 100 ตัวอักษร");
         }
+
+        lockRequester(currentUser);
 
         Dataset dataset = datasetRepository.findById(datasetId)
                 .orElseThrow(() -> new ResourceNotFoundException("ไม่พบชุดข้อมูลที่ระบุ"));
@@ -53,6 +57,7 @@ public class AccessRequestService {
 
         if (file != null && !file.isEmpty()) {
             String storedPath = fileStorageUtil.store(file, saved.getAccessRequestId());
+            fileStorageUtil.deleteOnRollback(storedPath);
             saved.setAttachmentFileName(file.getOriginalFilename());
             saved.setAttachmentFilePath(storedPath);
             saved = accessRequestRepository.save(saved);
@@ -77,7 +82,10 @@ public class AccessRequestService {
      * แถวเดิมที่ถูกปฏิเสธถูกล็อกถาวร ไม่แก้ไขอีก (เก็บประวัติการปฏิเสธครบทุกครั้ง)
      * ถ้าไม่แนบไฟล์ใหม่ จะอ้างอิงไฟล์แนบเดิมของคำขอที่ถูกปฏิเสธ (ใช้ไฟล์เดียวกัน ไม่ copy)
      */
+    @Transactional
     public AccessRequestResponse resendRequest(String accessRequestId, String reason, MultipartFile file, User currentUser) {
+        lockRequester(currentUser);   // ต้องเป็นคำสั่งแรกของ transaction (ดู lockRequester)
+
         AccessRequest previous = accessRequestRepository.findById(accessRequestId)
             .orElseThrow(() -> new ResourceNotFoundException("ไม่พบคำขอที่ระบุ"));
 
@@ -116,6 +124,7 @@ public class AccessRequestService {
         if (file != null && !file.isEmpty()) {
             // ไม่ลบไฟล์แนบเดิม — แถวเดิมที่ถูกล็อกยังอ้างอิงอยู่
             String storedPath = fileStorageUtil.store(file, saved.getAccessRequestId());
+            fileStorageUtil.deleteOnRollback(storedPath);
             saved.setAttachmentFileName(file.getOriginalFilename());
             saved.setAttachmentFilePath(storedPath);
             saved = accessRequestRepository.save(saved);
@@ -143,41 +152,26 @@ public class AccessRequestService {
         return filterSortLimit(all, statusFilter);
     }
 
+    @Transactional
     public AccessRequestResponse approve(String accessRequestId, User currentUser) {
-        AccessRequest request = getOwnedPendingRequest(accessRequestId, currentUser);
-
-        request.setStatus(RequestStatus.APPROVED);
-        request.setResponseDate(LocalDateTime.now());
-        AccessRequest saved = accessRequestRepository.save(request);
-
-        dataOwnerRepository.findById(currentUser.getUserId()).ifPresent(owner -> {
-            owner.setTotalApprove(owner.getTotalApprove() + 1);
-            dataOwnerRepository.save(owner);
-        });
+        getOwnedPendingRequest(accessRequestId, currentUser);
+        decide(accessRequestId, RequestStatus.APPROVED, null);
+        dataOwnerRepository.incrementTotalApprove(currentUser.getUserId());
 
         systemLogService.log(currentUser.getUserId(), "Approve Data Access",
                 "อนุมัติคำขอ " + accessRequestId);
-
-        return toResponse(saved);
+        return toResponse(reload(accessRequestId));
     }
 
+    @Transactional
     public AccessRequestResponse reject(String accessRequestId, RejectAccessRequest body, User currentUser) {
-        AccessRequest request = getOwnedPendingRequest(accessRequestId, currentUser);
-
-        request.setStatus(RequestStatus.REJECTED);
-        request.setRejectReason(body.getRejectReason());
-        request.setResponseDate(LocalDateTime.now());
-        AccessRequest saved = accessRequestRepository.save(request);
-
-        dataOwnerRepository.findById(currentUser.getUserId()).ifPresent(owner -> {
-            owner.setRejectedRequests(owner.getRejectedRequests() + 1);
-            dataOwnerRepository.save(owner);
-        });
+        getOwnedPendingRequest(accessRequestId, currentUser);
+        decide(accessRequestId, RequestStatus.REJECTED, body.getRejectReason());
+        dataOwnerRepository.incrementRejectedRequests(currentUser.getUserId());
 
         systemLogService.log(currentUser.getUserId(), "Reject Data Access",
                 "ปฏิเสธคำขอ " + accessRequestId + " เหตุผล: " + body.getRejectReason());
-
-        return toResponse(saved);
+        return toResponse(reload(accessRequestId));
     }
 
     /** ตรวจสอบสิทธิ์แล้วคืน entity ให้ controller อ่านไฟล์แนบ — เจ้าของชุดข้อมูล และ "ผู้ยื่นคำขอ" (ดูไฟล์ของตนเอง) */
@@ -197,6 +191,29 @@ public class AccessRequestService {
     }
 
     // --- helpers ---
+
+    /**
+     * ล็อกแถวผู้ใช้จนจบ transaction เพื่อให้คำขอของผู้ใช้คนเดียวกันทำงานทีละคำขอ
+     * (กดส่งซ้ำสองครั้งพร้อมกันจะไม่ได้คำขอ PENDING ซ้ำ เพราะคำขอที่สองจะเห็นคำขอแรกแล้ว)
+     * ต้องเรียกก่อนอ่านข้อมูลอื่นใน transaction: MySQL (REPEATABLE READ) สร้าง snapshot ตอนอ่านครั้งแรก
+     */
+    private void lockRequester(User currentUser) {
+        userRepository.lockById(currentUser.getUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("ไม่พบข้อมูลผู้ใช้"));
+    }
+
+    /** เปลี่ยน PENDING เป็นสถานะใหม่แบบ atomic ถ้ามีคนดำเนินการไปก่อนแล้วจะไม่เปลี่ยนซ้ำ */
+    private void decide(String accessRequestId, RequestStatus to, String rejectReason) {
+        int updated = accessRequestRepository.decidePending(accessRequestId, to, LocalDateTime.now(), rejectReason);
+        if (updated == 0) {
+            throw new ValidationException("คำขอนี้ถูกดำเนินการไปแล้ว");
+        }
+    }
+
+    private AccessRequest reload(String accessRequestId) {
+        return accessRequestRepository.findById(accessRequestId)
+                .orElseThrow(() -> new ResourceNotFoundException("ไม่พบคำขอที่ระบุ"));
+    }
 
     /** เงื่อนไขที่ต้องผ่านทั้งตอนขอครั้งแรกและตอนส่งใหม่ */
     private void assertCanRequest(Dataset dataset, User currentUser) {

@@ -16,6 +16,10 @@ import th.ac.mju.datahub.security.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +31,9 @@ public class AuthService {
     private final DataOwnerRepository dataOwnerRepository;
     private final AdminRepository adminRepository;
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    @Transactional
     public AuthResponse registerUser(RegisterUserRequest request) {
 
         if (userRepository.existsByEmail(request.getEmail())) {
@@ -34,7 +41,7 @@ public class AuthService {
         }
 
         User user = new User();
-        user.setUsername(request.getEmail().split("@")[0] + System.currentTimeMillis() % 1000);
+        user.setUsername(generateUsername(request.getEmail()));
         user.setFirstName(request.getFirstName());
         user.setLastName(request.getLastName());
         user.setPosition(request.getPosition());
@@ -69,6 +76,7 @@ public class AuthService {
         return new AuthResponse(token, user.getUserId(), user.getUsername(), user.getEmail(), user.getRole().name());
     }
 
+    @Transactional
     public AuthResponse registerDataOwner(RegisterUserRequest request) {
 
     if (userRepository.existsByEmail(request.getEmail())) {
@@ -76,7 +84,7 @@ public class AuthService {
     }
 
     User user = new User();
-    user.setUsername(request.getEmail().split("@")[0] + System.currentTimeMillis() % 1000);
+    user.setUsername(generateUsername(request.getEmail()));
     user.setFirstName(request.getFirstName());
     user.setLastName(request.getLastName());
     user.setPosition(request.getPosition());
@@ -132,5 +140,19 @@ public AuthResponse loginAdmin(AdminLoginRequest request) {
     return new AuthResponse(token, admin.getUsername(), admin.getUsername(), "", "ADMIN");
 }
 
+
+    /**
+     * username = ส่วนหน้าอีเมล + เลขสุ่ม 3 หลัก โดยสุ่มใหม่จนกว่าจะไม่ซ้ำกับที่มีอยู่
+     * (username มี unique constraint ถ้าซ้ำการสมัครจะล้ม)
+     */
+    private String generateUsername(String email) {
+        String base = email.split("@")[0];
+        if (base.length() > 90) base = base.substring(0, 90);
+        for (int i = 0; i < 20; i++) {
+            String candidate = base + (100 + RANDOM.nextInt(900));
+            if (!userRepository.existsByUsername(candidate)) return candidate;
+        }
+        return base + UUID.randomUUID().toString().substring(0, 8);
+    }
 }
 

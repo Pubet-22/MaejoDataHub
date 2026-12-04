@@ -3,6 +3,12 @@ package th.ac.mju.datahub.util;
 import th.ac.mju.datahub.exception.ValidationException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -72,5 +78,34 @@ public class FileStorageUtil {
         } catch (IOException ignored) {
             // ไม่ block การลบ record หลักถ้าลบไฟล์จริงไม่สำเร็จ
         }
+    }
+
+    /**
+     * ลบไฟล์บนดิสก์หลังจาก transaction commit สำเร็จแล้วเท่านั้น
+     * ถ้า transaction ถูก rollback ไฟล์ยังอยู่ครบตามแถวในฐานข้อมูล (ไม่มี transaction = ลบทันที)
+     */
+    public void deleteAfterCommit(Collection<String> filePaths) {
+        List<String> paths = new ArrayList<>(filePaths);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            paths.forEach(this::delete);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                paths.forEach(FileStorageUtil.this::delete);
+            }
+        });
+    }
+
+    /** ไฟล์ที่เพิ่งเขียนลงดิสก์: ถ้า transaction ถูก rollback ให้ลบทิ้ง ไม่ให้เหลือไฟล์กำพร้า */
+    public void deleteOnRollback(String filePath) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) delete(filePath);
+            }
+        });
     }
 }

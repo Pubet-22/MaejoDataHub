@@ -73,7 +73,7 @@ public class DatasetFile {
     protected void onCreate() {
         this.uploadedAt = LocalDateTime.now();
         if (this.fileId == null) {
-            this.fileId = "F" + System.currentTimeMillis();
+            this.fileId = "F" + java.util.UUID.randomUUID().toString().replace("-", "");
         }
     }
 }

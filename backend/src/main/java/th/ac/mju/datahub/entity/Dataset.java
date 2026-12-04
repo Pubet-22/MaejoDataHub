@@ -61,7 +61,7 @@ public class Dataset {
     protected void onCreate() {
         this.uploadDate = LocalDateTime.now();
         if (this.datasetId == null) {
-            this.datasetId = "DS" + System.currentTimeMillis();
+            this.datasetId = "DS" + java.util.UUID.randomUUID().toString().replace("-", "");
         }
         if (this.status == null) {
             this.status = DatasetStatus.ACTIVE;

@@ -58,7 +58,7 @@ public class AccessRequest {
     protected void onCreate() {
         this.requestDate = LocalDateTime.now();
         if (this.accessRequestId == null) {
-            this.accessRequestId = "AR" + System.currentTimeMillis();
+            this.accessRequestId = "AR" + java.util.UUID.randomUUID().toString().replace("-", "");
         }
         if (this.status == null) {
             this.status = RequestStatus.PENDING;

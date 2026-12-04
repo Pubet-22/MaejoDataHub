@@ -59,7 +59,7 @@ public class User {
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
         if (this.userId == null) {
-            this.userId = "U" + System.currentTimeMillis();
+            this.userId = "U" + java.util.UUID.randomUUID().toString().replace("-", "");
         }
     }
 }

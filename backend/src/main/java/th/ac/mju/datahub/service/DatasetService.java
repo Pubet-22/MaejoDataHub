@@ -135,6 +135,7 @@ public class DatasetService {
         }
 
         String storedPath = fileStorageUtil.store(newFile, datasetId);
+        fileStorageUtil.deleteOnRollback(storedPath);
         String newSha;
         try {
             newSha = fileStorageUtil.sha256(storedPath);
@@ -299,12 +300,13 @@ public class DatasetService {
         }
 
         // นับยอดเข้าดูเฉพาะผู้ใช้อื่น (ไม่นับเจ้าของ/แอดมิน)
+        DatasetResponse response = toResponse(dataset);
         if (viewer != null && !isOwner) {
-            dataset.setViewCount(dataset.getViewCount() + 1);
-            datasetRepository.save(dataset);
+            // +1 ในฐานข้อมูลโดยตรง (ไม่ save ทั้ง entity ซึ่งทำให้ยอดหายและเขียนทับการแก้ไขของเจ้าของ)
+            datasetRepository.incrementViewCount(datasetId);
+            response.setViewCount(response.getViewCount() + 1);
         }
-
-        return toResponse(dataset);
+        return response;
     }
 
     public DatasetResponse edit(String datasetId, EditDatasetRequest req, User currentUser) {
@@ -331,17 +333,20 @@ public class DatasetService {
         reportRepository.deleteAll(reportRepository.findByDatasetId(datasetId));
         downloadLogRepository.deleteAll(downloadLogRepository.findByDatasetId(datasetId));
 
+        // ไฟล์บนดิสก์ลบหลัง commit เท่านั้น: ถ้าลบฐานข้อมูลไม่สำเร็จ ไฟล์ต้องยังอยู่
+        List<String> pathsToDelete = new ArrayList<>();
         List<AccessRequest> requests = accessRequestRepository.findByDatasetId(datasetId);
-        requests.forEach(r -> fileStorageUtil.delete(r.getAttachmentFilePath()));
+        requests.forEach(r -> pathsToDelete.add(r.getAttachmentFilePath()));
         accessRequestRepository.deleteAll(requests);
 
         // ลบไฟล์ทั้งหมดรวมไฟล์เก่าที่เก็บเป็นประวัติ (archived) และประวัติ Version
         List<DatasetFile> files = datasetFileRepository.findByDatasetId(datasetId);
-        files.forEach(f -> fileStorageUtil.delete(f.getFilePath()));
+        files.forEach(f -> pathsToDelete.add(f.getFilePath()));
         datasetFileRepository.deleteAll(files);
         versionService.deleteAllOf(datasetId);
 
         datasetRepository.delete(dataset);
+        fileStorageUtil.deleteAfterCommit(pathsToDelete);
 
         systemLogService.log(currentUser.getUserId(), "Delete Data", "ลบชุดข้อมูล " + dataset.getTitle());
     }
@@ -508,6 +513,7 @@ public class DatasetService {
             for (MultipartFile file : files) {
                 String storedPath = fileStorageUtil.store(file, dataset.getDatasetId());
                 storedPaths.add(storedPath);
+                fileStorageUtil.deleteOnRollback(storedPath);
 
                 DatasetFile datasetFile = new DatasetFile();
                 datasetFile.setDatasetId(dataset.getDatasetId());

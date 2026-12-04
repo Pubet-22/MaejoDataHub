@@ -232,7 +232,7 @@ public class AdminService {
         datasetFileRepository.findById(fileId).ifPresent(f -> {
             if (!Boolean.TRUE.equals(f.getHidden())) {
                 f.setHidden(true);
-                f.setHiddenAt(LocalDateTime.now());   // ผู้ที่ได้รับอนุมัติก่อนเวลานี้ยังโหลดซ้ำได้
+                f.setHiddenAt(LocalDateTime.now());   // เวลาที่เริ่มระงับ ใช้แสดงผลเท่านั้น: ผู้ใช้ทั่วไปทุกคนเข้าถึงไฟล์ไม่ได้ แม้เคยได้รับอนุมัติ (ดู DatasetService.checkFileAccess)
                 datasetFileRepository.save(f);
             }
         });

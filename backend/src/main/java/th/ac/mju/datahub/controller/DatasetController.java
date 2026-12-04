@@ -17,11 +17,16 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
@@ -95,7 +100,7 @@ public class DatasetController {
     }
 
     @GetMapping("/{id}/files/{fileId}/raw")
-    public ResponseEntity<byte[]> previewFile(@PathVariable String id, @PathVariable String fileId) {
+    public ResponseEntity<Resource> previewFile(@PathVariable String id, @PathVariable String fileId) {
         DatasetFile file = isAdmin()
             ? datasetService.getFileForAdmin(id, fileId, currentPrincipalName(), false)
             : datasetService.getFileForPreview(id, fileId, currentUserProvider.getCurrentUser());
@@ -103,16 +108,19 @@ public class DatasetController {
     }
 
     @GetMapping("/{id}/files/{fileId}/download")
-    public ResponseEntity<byte[]> downloadFile(@PathVariable String id, @PathVariable String fileId) {
+    public ResponseEntity<Resource> downloadFile(@PathVariable String id, @PathVariable String fileId) {
         DatasetFile file = isAdmin()
             ? datasetService.getFileForAdmin(id, fileId, currentPrincipalName(), true)
             : datasetService.prepareDownload(id, fileId, currentUserProvider.getCurrentUser());
         return serveFile(file, true);
     }
 
-    private ResponseEntity<byte[]> serveFile(DatasetFile file, boolean asAttachment) {
-    try {
-        byte[] bytes = Files.readAllBytes(Paths.get(file.getFilePath()));
+    /** ส่งไฟล์แบบ stream จากดิสก์ (ไม่โหลดทั้งไฟล์เข้า memory) */
+    private ResponseEntity<Resource> serveFile(DatasetFile file, boolean asAttachment) {
+        Path path = Paths.get(file.getFilePath());
+        if (!Files.isReadable(path)) {
+            throw new th.ac.mju.datahub.exception.ValidationException("ไม่สามารถเปิดไฟล์ได้: ไม่พบไฟล์บนเซิร์ฟเวอร์");
+        }
 
         MediaType mediaType;
         try {
@@ -130,11 +138,8 @@ public class DatasetController {
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
-                .body(bytes);
-    } catch (IOException e) {
-        throw new th.ac.mju.datahub.exception.ValidationException("ไม่สามารถเปิดไฟล์ได้: " + e.getMessage());
+                .body(new FileSystemResource(path));
     }
-}
 
     @PostMapping(value = "/{id}/files", consumes = "multipart/form-data")
     public ApiResponse<DatasetResponse> addFiles(@PathVariable String id, @RequestParam("files") List<MultipartFile> files) {
@@ -158,31 +163,33 @@ public class DatasetController {
 
     /** ดาวน์โหลดทุกไฟล์เป็น zip — การกดปุ่มนี้เท่านั้นที่นับเป็น 1 download ของชุดข้อมูล */
     @GetMapping("/{id}/download-all")
-    public ResponseEntity<byte[]> downloadAll(@PathVariable String id) {
+    public void downloadAll(@PathVariable String id, HttpServletResponse response) throws IOException {
         var result = isAdmin()
             ? datasetService.prepareDownloadAllForAdmin(id, currentPrincipalName())
             : datasetService.prepareDownloadAll(id, currentUserProvider.getCurrentUser());
 
-        try {
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            try (ZipOutputStream zip = new ZipOutputStream(buffer, StandardCharsets.UTF_8)) {
-                Set<String> usedNames = new HashSet<>();
-                for (DatasetFile f : result.files()) {
-                    zip.putNextEntry(new ZipEntry(uniqueEntryName(f.getFileName(), usedNames)));
-                    Files.copy(Paths.get(f.getFilePath()), zip);
-                    zip.closeEntry();
-                }
+        // ตรวจให้ครบก่อนเริ่มส่ง: เมื่อเริ่มเขียน zip แล้วจะเปลี่ยนเป็นข้อความ error ไม่ได้
+        for (DatasetFile f : result.files()) {
+            if (!Files.isReadable(Paths.get(f.getFilePath()))) {
+                throw new th.ac.mju.datahub.exception.ValidationException(
+                    "สร้างไฟล์ zip ไม่สำเร็จ: ไม่พบไฟล์ " + f.getFileName() + " บนเซิร์ฟเวอร์");
             }
+        }
 
-            String disposition = ContentDisposition.attachment()
-                .filename(result.zipName() + ".zip", StandardCharsets.UTF_8).build().toString();
+        String disposition = ContentDisposition.attachment()
+            .filename(result.zipName() + ".zip", StandardCharsets.UTF_8).build().toString();
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, disposition);
 
-            return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("application/zip"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
-                .body(buffer.toByteArray());
-        } catch (IOException e) {
-            throw new th.ac.mju.datahub.exception.ValidationException("สร้างไฟล์ zip ไม่สำเร็จ: " + e.getMessage());
+        // เขียน zip ตรงไปที่ response ทีละไฟล์ (ไม่สร้างทั้งก้อนไว้ใน memory)
+        OutputStream out = response.getOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+            Set<String> usedNames = new HashSet<>();
+            for (DatasetFile f : result.files()) {
+                zip.putNextEntry(new ZipEntry(uniqueEntryName(f.getFileName(), usedNames)));
+                Files.copy(Paths.get(f.getFilePath()), zip);
+                zip.closeEntry();
+            }
         }
     }
 
