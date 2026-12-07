@@ -205,7 +205,7 @@ export default function OwnerDashboardPage() {
               <p className="kg-content__subtitle">
                 {datasetKeyword || datasetCategory || datasetVisibility
                   ? `ผลลัพธ์ที่ตรงเงื่อนไข (${datasetPage.totalItems})`
-                  : `ล่าสุด ${datasets.length} รายการ`}
+                  : `ทั้งหมด ${datasetPage.totalItems} รายการ (ใหม่สุดก่อน)`}
               </p>
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>

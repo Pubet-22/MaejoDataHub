@@ -179,7 +179,7 @@ export default function UserDashboardPage() {
             <p className="kg-hero__subtitle">
               {hasAnyFilter
                 ? `ผลลัพธ์ที่ตรงเงื่อนไข ${datasetPage.totalItems} รายการ`
-                : `ชุดข้อมูลล่าสุด ${datasets.length} รายการ — พิมพ์คำค้นหาหรือเลือกหมวดหมู่ด้านล่างเพื่อดูรายการอื่น`}
+                : `ชุดข้อมูลทั้งหมด ${datasetPage.totalItems} รายการ เรียงจากใหม่สุด — พิมพ์คำค้นหาหรือเลือกหมวดหมู่ด้านล่างเพื่อกรอง`}
             </p>
           </section>
 

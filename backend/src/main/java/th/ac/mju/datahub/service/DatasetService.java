@@ -13,7 +13,6 @@ import th.ac.mju.datahub.util.FileStorageUtil;
 import th.ac.mju.datahub.util.Paging;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -45,8 +44,6 @@ public class DatasetService {
     private final DatasetVersionService versionService;
 
     private static final int MAX_FILES_PER_REQUEST = 20;
-    /** จำนวนชุดข้อมูลล่าสุดที่แสดงเมื่อยังไม่ได้ค้นหาหรือเลือกตัวกรอง */
-    private static final int LATEST_LIMIT = 5;
     private static final Sort NEWEST_FIRST =
             Sort.by(Sort.Direction.DESC, "uploadDate").and(Sort.by(Sort.Direction.DESC, "datasetId"));
 
@@ -261,9 +258,9 @@ public class DatasetService {
     }
 
     /**
-     * กรอง เรียง และแบ่งหน้าในฐานข้อมูล แล้วแปลงเป็น response เฉพาะรายการในหน้านั้น
+     * กรอง เรียง (ใหม่สุดก่อน) และแบ่งหน้าในฐานข้อมูล แล้วแปลงเป็น response เฉพาะรายการในหน้านั้น
      * ownerId = null คือทุกเจ้าของ; activeOnly = เฉพาะชุดข้อมูลที่ยังเปิดใช้งาน
-     * ถ้าไม่มีตัวกรองเลย จะแสดงเฉพาะ LATEST_LIMIT รายการล่าสุด (หน้าเดียว) เหมือนเดิม
+     * ไม่ส่ง page = หน้าแรก (รายการชุดข้อมูลแบ่งหน้าเสมอ ไม่ดึงทั้งตาราง)
      */
     public PageResponse<DatasetResponse> pageDatasets(String ownerId, boolean activeOnly, String keyword,
                                                       String category, String visibility,
@@ -275,20 +272,9 @@ public class DatasetService {
             return PageResponse.empty(Paging.DEFAULT_SIZE);
         }
 
-        boolean noFilterAtAll = Paging.blankToNull(keyword) == null
-                && Paging.blankToNull(category) == null
-                && vis == null;
-        Pageable pageable = noFilterAtAll
-                ? PageRequest.of(0, LATEST_LIMIT, NEWEST_FIRST)
-                : Paging.of(page, size, NEWEST_FIRST);
-
+        Pageable pageable = Paging.of(page == null ? 0 : page, size, NEWEST_FIRST);
         Page<Dataset> result = datasetRepository.searchPage(ownerId, activeOnly, Paging.likeKeyword(keyword),
                 Paging.blankToNull(category), vis, pageable);
-
-        if (noFilterAtAll) {
-            List<DatasetResponse> items = result.getContent().stream().map(this::toResponse).toList();
-            return new PageResponse<>(items, 0, LATEST_LIMIT, items.size(), 1);
-        }
         return PageResponse.from(result, this::toResponse);
     }
 
